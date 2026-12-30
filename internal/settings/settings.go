@@ -1,0 +1,101 @@
+package settings
+
+import (
+	"bytes"
+	"cmp"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"go.yaml.in/yaml/v3"
+)
+
+const (
+	// 机场常把公告写成节点放进订阅，参与检测只会浪费时间并干扰选择
+	defaultExclude = `实时负载|剩余|到期|官网|网址|套餐|防失联|超时|^-+$`
+
+	defaultNinjaAddress = "http://127.0.0.1:9190"
+	defaultNinjaAdapter = "ninja-tun"
+)
+
+type Settings struct {
+	ListenPort    int               `yaml:"listen_port"`
+	WebPort       int               `yaml:"web_port"`
+	TrayIcon      bool              `yaml:"tray_icon"`
+	DataDir       string            `yaml:"data_dir"`
+	InterfaceName string            `yaml:"interface_name"`
+	DirectDNS     []string          `yaml:"direct_dns"`
+	ChinaDirect   bool              `yaml:"china_direct"`
+	ProbeSlots    int               `yaml:"probe_slots"`
+	Tun           TunSettings       `yaml:"tun"`
+	Core          CoreSettings      `yaml:"core"`
+	Sources       []SourceSettings  `yaml:"sources"`
+	Services      []ServiceSettings `yaml:"services"`
+}
+
+// Load 读取并校验配置文件，其中的相对路径以配置文件所在目录为准。
+func Load(path string) (*Settings, error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read settings: %w", err)
+	}
+	loaded := Settings{ListenPort: 17900, WebPort: 17901, TrayIcon: true, DataDir: "data", ChinaDirect: true, ProbeSlots: 6, Tun: TunSettings{StrictRoute: true}}
+	decoder := yaml.NewDecoder(bytes.NewReader(content))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&loaded); err != nil && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("parse settings: %w", err)
+	}
+	baseDir, err := filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return nil, fmt.Errorf("resolve settings directory: %w", err)
+	}
+	loaded.applyDefaults(baseDir)
+	if err := loaded.Validate(); err != nil {
+		return nil, err
+	}
+	return &loaded, nil
+}
+
+func (settings *Settings) applyDefaults(baseDir string) {
+	settings.DataDir = resolvePath(baseDir, settings.DataDir)
+	settings.Core.Path = resolvePath(baseDir, settings.Core.Path)
+	for i := range settings.Sources {
+		source := &settings.Sources[i]
+		source.Path = resolvePath(baseDir, source.Path)
+		source.Launch.Command = resolvePath(baseDir, source.Launch.Command)
+		if source.HasNodes() && source.Exclude == "" {
+			source.Exclude = defaultExclude
+		}
+		if source.Client == ClientNinja {
+			source.ClientAddress = cmp.Or(source.ClientAddress, defaultNinjaAddress)
+			source.TunAdapter = cmp.Or(source.TunAdapter, defaultNinjaAdapter)
+			if source.Launch.Command != "" && source.Launch.Arguments == nil {
+				source.Launch.Arguments = ninjaArguments(source.ClientAddress)
+			}
+		}
+	}
+	for i := range settings.Services {
+		if settings.Services[i].Policy == "" {
+			settings.Services[i].Policy = PolicyPreferOrder
+		}
+	}
+}
+
+// ninjaArguments 让 Ninja 以后台方式运行，没有窗口和托盘图标。
+func ninjaArguments(clientAddress string) []string {
+	address, err := ParseEndpoint(clientAddress)
+	if err != nil {
+		return nil
+	}
+	return []string{"--mode=webui", "--listen", "127.0.0.1", "--port", strconv.Itoa(address.Port)}
+}
+
+func resolvePath(baseDir, path string) string {
+	if path == "" || filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(baseDir, path)
+}

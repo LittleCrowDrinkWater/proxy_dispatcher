@@ -1,0 +1,86 @@
+# 本机代理入口，HTTP 和 SOCKS5 共用，只监听 127.0.0.1。默认 17900，避开常见客户端的端口
+listen_port: 17900
+
+# 状态页面的端口，只监听 127.0.0.1，用浏览器打开 http://127.0.0.1:17901。填 0 不提供页面
+web_port: 17901
+
+# 是否在通知区域显示图标，点击后打开状态页面，默认显示。目前只支持 Windows
+tray_icon: true
+
+# 运行数据目录，包含订阅内容和控制密钥，不要分享。默认是配置文件旁的 data
+data_dir: data
+
+# 直连流量使用的网卡，一般留空由系统决定。其他客户端的 TUN 开着时，填物理网卡名称（如 WLAN）才是真正的直连
+interface_name: ""
+
+# 直连流量使用的 DNS，留空使用系统 DNS。填写了 interface_name 且其他客户端的 TUN 开着时，
+# 普通 DNS 查询可能被它拦截，需要改填 https://223.5.5.5/dns-query 这类地址
+direct_dns: []
+
+# 中国大陆的 IP 是否直连，默认开启。首次运行会下载约 9 MB 的 IP 数据库，下载失败时本次运行不启用
+china_direct: true
+
+# 检测槽位数量，即同时检测多少个出口，默认 6
+probe_slots: 6
+
+# TUN 在状态页面上打开，这里只有它的选项
+tun:
+  # 避免 Windows 同时向其他网卡查询 DNS，默认开启。打开 TUN 后个别程序或虚拟机连不上网络时可以试着关闭
+  strict_route: true
+
+core:
+  # mihomo 可执行文件的位置，必填
+  path: C:\path\to\mihomo.exe
+
+sources:
+  - name: airport
+    type: subscription
+    # url、path、links 三选一：订阅地址、本地 Clash 配置文件、分享链接列表
+    url: https://example.com/subscription
+    # 按名称排除节点的正则。默认排除「剩余」「到期」「官网」等公告条目
+    # exclude: 剩余|到期
+
+  - name: ninja
+    type: local_proxy
+    endpoint: socks5://127.0.0.1:6789
+    # 客户端类型，目前只支持 ninja。填写后每个节点登记为一个出口，可以按名称筛选；
+    # 启动时会打开 Ninja 的「按节点开放端口」功能，退出后不会关闭。留空则整个客户端作为一个出口
+    client: ninja
+    # Ninja 后台接口的地址，默认 http://127.0.0.1:9190
+    # client_address: http://127.0.0.1:9190
+    # 不能经过代理的进程。监听端口的进程会自动加入，客户端还有其他联网进程时写在这里
+    bypass_processes: [ninjadesktop.exe]
+    # 该客户端的虚拟网卡名称，开着时会给出提示
+    tun_adapter: ninja-tun
+    # 填写后，客户端没有运行时由本程序启动，中途退出也会在一两分钟后重新启动。本程序退出时它继续运行。
+    # Ninja 默认以没有窗口和图标的后台方式启动，其他客户端需要的参数写在 arguments 里
+    # launch:
+    #   command: C:\path\to\NinjaDesktop\resources\bin\ninjadesktop.exe
+    #   arguments: []
+
+# 切换策略和候选出口也可以在状态页面上改，改过的以页面上的为准，随时可以恢复成这里的。
+# 切换的灵敏度只能在页面上改；页面上添加的服务不在这里
+services:
+  - name: claude
+    # 域名及其子域名。在页面上添加的规则优先于这里
+    match: [claude.ai, claude.com, claudeusercontent.com, anthropic.com]
+    # prefer_order：按来源的先后优先，同一来源内选预计等待时间最短的，靠前的来源恢复一段时间后切回；
+    # lowest_latency：不分来源，选延迟最低的；sticky：失效才更换，恢复后也不切回。默认 prefer_order
+    policy: sticky
+    # 候选出口，写法为「来源」或「来源:节点名称正则」，direct 表示直连。
+    # 在页面上调整过来源的顺序后，以页面上的为准，direct 的位置不变。
+    # 包含 Claude 域名的服务，只有直连所在的地区受支持时才会使用直连
+    outlets: [direct, "airport:美国|日本"]
+
+  # 公司或学校的网站可以固定直连，不经过任何代理
+  # - name: company
+  #   match: [example.com]
+  #   outlets: [direct]
+
+  - name: global
+    # default 接收其他服务没有匹配到的流量，必须有且只有一个服务使用它
+    match: [default]
+    policy: prefer_order
+    outlets: [ninja, airport]
+    # 只能在页面上手动选定、不参与自动切换的出口，写法与 outlets 相同，默认没有
+    # manual_only: ["ninja:香港"]

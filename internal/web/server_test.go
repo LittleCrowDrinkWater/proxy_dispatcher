@@ -1,0 +1,156 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"proxy_dispatcher/internal/routing"
+	"proxy_dispatcher/internal/scope"
+	"proxy_dispatcher/internal/status"
+)
+
+const localHost = "127.0.0.1:17901"
+
+func send(test *testing.T, backend Backend, request *http.Request) *httptest.ResponseRecorder {
+	test.Helper()
+	server, err := NewServer(17901, backend)
+	if err != nil {
+		test.Fatal(err)
+	}
+	recorder := httptest.NewRecorder()
+	server.Handler.ServeHTTP(recorder, request)
+	return recorder
+}
+
+func TestReading(test *testing.T) {
+	cases := map[string]struct {
+		host, path, contentType string
+		err                     error
+		expected                int
+		body                    string
+	}{
+		"page": {localHost, "/", "text/html", nil, http.StatusOK, "<!DOCTYPE html>"},
+		// 类型不对时浏览器会拒绝执行模块脚本，而 Windows 注册表里的 .js 类型可能是错的
+		"script":           {"localhost:17901", "/app.js", "text/javascript", nil, http.StatusOK, "import"},
+		"script in folder": {localHost, "/vendor/htm_preact.js", "text/javascript", nil, http.StatusOK, "export"},
+		"status":           {localHost, "/api/status", "application/json", nil, http.StatusOK, `"listen_port":17900`},
+		"traffic":          {localHost, "/api/traffic", "application/json", nil, http.StatusOK, `{"samples":[],"upload_total":0,"download_total":42}`},
+		"connections":      {localHost, "/api/connections", "application/json", nil, http.StatusOK, `"service":"global","outlet":"ninja"`},
+		"rules":            {localHost, "/api/rules", "application/json", nil, http.StatusOK, `"kind":"Match"`},
+		"page rules":       {localHost, "/api/page_rules", "application/json", nil, http.StatusOK, `"value":"example.com","action":"direct"`},
+		"service settings": {localHost, "/api/service_settings", "application/json", nil, http.StatusOK, `"name":"global","policy":"sticky"`},
+		"logs":             {localHost, "/api/logs?after=7", "application/json", nil, http.StatusOK, "[]"},
+		"not ready":        {localHost, "/api/connections", "text/plain", status.ErrNotReady, http.StatusServiceUnavailable, ""},
+		"core failure":     {localHost, "/api/rules", "text/plain", errors.New("core failure"), http.StatusInternalServerError, ""},
+		"foreign domain":   {"attacker.example:17901", "/api/connections", "text/plain", nil, http.StatusForbidden, ""},
+		"missing file":     {localHost, "/missing", "text/plain", nil, http.StatusNotFound, ""},
+	}
+	for name, testCase := range cases {
+		test.Run(name, func(test *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, testCase.path, nil)
+			request.Host = testCase.host
+			backend := &fakeBackend{err: testCase.err}
+			recorder := send(test, backend, request)
+			if recorder.Code != testCase.expected || !strings.HasPrefix(recorder.Header().Get("Content-Type"), testCase.contentType) {
+				test.Fatalf("unexpected answer %d of type %q", recorder.Code, recorder.Header().Get("Content-Type"))
+			}
+			if recorder.Code != http.StatusOK {
+				return
+			}
+			if !strings.Contains(recorder.Body.String(), testCase.body) {
+				test.Errorf("expected %q in %q", testCase.body, recorder.Body)
+			}
+			if !strings.Contains(recorder.Header().Get("Content-Security-Policy"), "default-src 'none'") {
+				test.Error("the content security policy is missing")
+			}
+			if name == "logs" && strings.Join(backend.calls, "") != "logs after 7" {
+				test.Errorf("unexpected calls %q", backend.calls)
+			}
+		})
+	}
+}
+
+func TestChanging(test *testing.T) {
+	const outletPath, body = "/api/services/my%20service/outlet", `{"outlet":"airport/日本 01"}`
+	sameOrigin := map[string]string{"Origin": "http://" + localHost}
+	crossSite := map[string]string{"Sec-Fetch-Site": "cross-site"}
+	cases := map[string]struct {
+		method, host, path, body string
+		header                   map[string]string
+		err                      error
+		expected                 int
+		call                     string
+	}{
+		"select":                         {http.MethodPut, localHost, outletPath, body, sameOrigin, nil, http.StatusNoContent, "select my service airport/日本 01"},
+		"release":                        {http.MethodDelete, localHost, outletPath, "", nil, nil, http.StatusNoContent, "release my service"},
+		"other website":                  {http.MethodPut, localHost, outletPath, body, map[string]string{"Origin": "https://attacker.example"}, nil, http.StatusForbidden, ""},
+		"cross-site fetch":               {http.MethodDelete, localHost, outletPath, "", crossSite, nil, http.StatusForbidden, ""},
+		"rebound domain":                 {http.MethodPut, "attacker.example:17901", outletPath, body, map[string]string{"Origin": "http://attacker.example:17901", "Sec-Fetch-Site": "same-origin"}, nil, http.StatusForbidden, ""},
+		"form submission":                {http.MethodPost, localHost, outletPath, body, nil, nil, http.StatusMethodNotAllowed, ""},
+		"malformed request":              {http.MethodPut, localHost, outletPath, "outlet", nil, nil, http.StatusBadRequest, ""},
+		"oversized request":              {http.MethodPut, localHost, outletPath, `{"outlet":"` + strings.Repeat("a", 70000) + `"}`, nil, nil, http.StatusBadRequest, ""},
+		"unknown service":                {http.MethodDelete, localHost, outletPath, "", nil, status.ErrUnknownService, http.StatusNotFound, "release my service"},
+		"not a candidate":                {http.MethodPut, localHost, outletPath, body, nil, status.ErrOutletNotAllowed, http.StatusConflict, "select my service airport/日本 01"},
+		"unsupported region":             {http.MethodPut, localHost, outletPath, body, nil, status.ErrRegionUnsupported, http.StatusUnavailableForLegalReasons, "select my service airport/日本 01"},
+		"not ready":                      {http.MethodDelete, localHost, outletPath, "", nil, status.ErrNotReady, http.StatusServiceUnavailable, "release my service"},
+		"core failure":                   {http.MethodDelete, localHost, outletPath, "", nil, errors.New("core failure"), http.StatusInternalServerError, "release my service"},
+		"close one":                      {http.MethodDelete, localHost, "/api/connections/a-1", "", sameOrigin, nil, http.StatusNoContent, "close a-1"},
+		"close everything":               {http.MethodDelete, localHost, "/api/connections", "", sameOrigin, nil, http.StatusNoContent, "close everything"},
+		"close from another site":        {http.MethodDelete, localHost, "/api/connections", "", crossSite, nil, http.StatusForbidden, ""},
+		"source order":                   {http.MethodPut, localHost, "/api/source_order", `{"sources":["ninja","airport"]}`, sameOrigin, nil, http.StatusNoContent, "order ninja airport"},
+		"reset source order":             {http.MethodPut, localHost, "/api/source_order", `{"sources":[]}`, sameOrigin, nil, http.StatusNoContent, "order "},
+		"outdated source order":          {http.MethodPut, localHost, "/api/source_order", `{"sources":["old"]}`, sameOrigin, status.ErrSourcesChanged, http.StatusConflict, "order old"},
+		"source order from another site": {http.MethodPut, localHost, "/api/source_order", `{"sources":["ninja"]}`, crossSite, nil, http.StatusForbidden, ""},
+		"system proxy on":                {http.MethodPut, localHost, "/api/system_proxy", `{"is_on":true}`, sameOrigin, nil, http.StatusNoContent, "system proxy true"},
+		"system proxy off":               {http.MethodPut, localHost, "/api/system_proxy", `{"is_on":false}`, sameOrigin, nil, http.StatusNoContent, "system proxy false"},
+		"managed system proxy":           {http.MethodPut, localHost, "/api/system_proxy", `{"is_on":true}`, sameOrigin, status.ErrSystemProxyManaged, http.StatusLocked, "system proxy true"},
+		"system proxy from another site": {http.MethodPut, localHost, "/api/system_proxy", `{"is_on":true}`, crossSite, nil, http.StatusForbidden, ""},
+		"tun on":                         {http.MethodPut, localHost, "/api/tun", `{"is_on":true}`, sameOrigin, nil, http.StatusNoContent, "tun true"},
+		"another tun is active":          {http.MethodPut, localHost, "/api/tun", `{"is_on":true}`, sameOrigin, status.ErrTunConflict, http.StatusConflict, "tun true"},
+		"administrator rights refused":   {http.MethodPut, localHost, "/api/tun", `{"is_on":true}`, sameOrigin, status.ErrElevationRefused, http.StatusForbidden, "tun true"},
+		"tun from another site":          {http.MethodPut, localHost, "/api/tun", `{"is_on":true}`, crossSite, nil, http.StatusForbidden, ""},
+		"save a page rule":               {http.MethodPut, localHost, "/api/page_rules", `{"kind":"site","value":"a.com","action":"service","service":"global"}`, sameOrigin, nil, http.StatusNoContent, "save site a.com to service global"},
+		"unusable page rule":             {http.MethodPut, localHost, "/api/page_rules", `{"kind":"site","value":"com","action":"block"}`, sameOrigin, routing.ProblemSiteInvalid, http.StatusUnprocessableEntity, "save site com to block "},
+		"page rule from another site":    {http.MethodPut, localHost, "/api/page_rules", `{"kind":"site","value":"a.com","action":"block"}`, crossSite, nil, http.StatusForbidden, ""},
+		"delete a network":               {http.MethodDelete, localHost, "/api/page_rules/network/8.8.0.0%2F16", "", sameOrigin, nil, http.StatusNoContent, "delete network 8.8.0.0/16"},
+		"delete a program":               {http.MethodDelete, localHost, "/api/page_rules/program/Some%20App.exe", "", sameOrigin, nil, http.StatusNoContent, "delete program Some App.exe"},
+		"delete every page rule":         {http.MethodDelete, localHost, "/api/page_rules", "", sameOrigin, nil, http.StatusNoContent, "delete every rule"},
+		"delete from another site":       {http.MethodDelete, localHost, "/api/page_rules", "", crossSite, nil, http.StatusForbidden, ""},
+		"change a service":               {http.MethodPut, localHost, "/api/services/my%20service/settings", `{"policy":"sticky","scope":{"direct":"never"}}`, sameOrigin, nil, http.StatusNoContent, `change my service to "sticky" with scope true`},
+		"restore a service":              {http.MethodPut, localHost, "/api/services/global/settings", "{}", sameOrigin, nil, http.StatusNoContent, `change global to "" with scope false`},
+		"unusable settings":              {http.MethodPut, localHost, "/api/services/global/settings", "{}", sameOrigin, scope.ProblemNothingAutomatic, http.StatusUnprocessableEntity, `change global to "" with scope false`},
+		"settings from another site":     {http.MethodPut, localHost, "/api/services/global/settings", "{}", crossSite, nil, http.StatusForbidden, ""},
+		"add a service":                  {http.MethodPut, localHost, "/api/services/video", "", sameOrigin, nil, http.StatusNoContent, "add video"},
+		"rename a service":               {http.MethodPut, localHost, "/api/services/video/name", `{"name":"music"}`, sameOrigin, nil, http.StatusNoContent, "rename video to music"},
+		"rename to a used name":          {http.MethodPut, localHost, "/api/services/video/name", `{"name":"global"}`, sameOrigin, scope.ProblemNameTaken, http.StatusUnprocessableEntity, "rename video to global"},
+		"rename from another site":       {http.MethodPut, localHost, "/api/services/video/name", `{"name":"music"}`, crossSite, nil, http.StatusForbidden, ""},
+		"delete a service":               {http.MethodDelete, localHost, "/api/services/video", "", sameOrigin, nil, http.StatusNoContent, "remove video"},
+		"add from another site":          {http.MethodPut, localHost, "/api/services/video", "", crossSite, nil, http.StatusForbidden, ""},
+		"check":                          {http.MethodPost, localHost, "/api/check", "", sameOrigin, nil, http.StatusNoContent, "check"},
+		"check by a link":                {http.MethodGet, localHost, "/api/check", "", crossSite, nil, http.StatusNotFound, ""},
+		"check from another site":        {http.MethodPost, localHost, "/api/check", "", crossSite, nil, http.StatusForbidden, ""},
+		"visit":                          {http.MethodPost, localHost, "/api/visits", `{"addresses":["https://a.test/","https://b.test/"]}`, sameOrigin, nil, http.StatusOK, "visit https://a.test/ https://b.test/"},
+		"visit invalid address":          {http.MethodPost, localHost, "/api/visits", `{"addresses":["file:///C:/"]}`, sameOrigin, status.ErrInvalidAddress, http.StatusBadRequest, "visit file:///C:/"},
+		"visit from another site":        {http.MethodPost, localHost, "/api/visits", `{"addresses":["https://a.test/"]}`, crossSite, nil, http.StatusForbidden, ""},
+	}
+	for name, testCase := range cases {
+		test.Run(name, func(test *testing.T) {
+			request := httptest.NewRequest(testCase.method, testCase.path, strings.NewReader(testCase.body))
+			request.Host = testCase.host
+			for key, value := range testCase.header {
+				request.Header.Set(key, value)
+			}
+			backend := &fakeBackend{err: testCase.err}
+			recorder := send(test, backend, request)
+			if recorder.Code != testCase.expected {
+				test.Errorf("expected %d, got %d", testCase.expected, recorder.Code)
+			}
+			if calls := strings.Join(backend.calls, ", "); calls != testCase.call {
+				test.Errorf("expected call %q, got %q", testCase.call, calls)
+			}
+		})
+	}
+}

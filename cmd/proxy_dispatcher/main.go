@@ -1,0 +1,85 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"proxy_dispatcher/internal/app"
+	"proxy_dispatcher/internal/elevation"
+	"proxy_dispatcher/internal/launcher"
+	"proxy_dispatcher/internal/platform"
+	"proxy_dispatcher/internal/settings"
+)
+
+const usage = "usage: proxy_dispatcher <run|check> [-config config.yaml]\n       proxy_dispatcher uninstall_tun"
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := execute(ctx, os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+func execute(ctx context.Context, arguments []string) error {
+	if len(arguments) > 1 && arguments[0] == launcher.Subcommand {
+		return launcher.RunSubcommand(arguments[1:])
+	}
+	if elevation.IsSubcommand(arguments) {
+		return elevation.RunSubcommand(arguments)
+	}
+	if len(arguments) == 0 || (arguments[0] != "run" && arguments[0] != "check") {
+		return errors.New(usage)
+	}
+	flags := flag.NewFlagSet(arguments[0], flag.ContinueOnError)
+	configPath := flags.String("config", "config.yaml", "path of the settings file")
+	if err := flags.Parse(arguments[1:]); err != nil {
+		return err
+	}
+	loaded, err := settings.Load(*configPath)
+	if err != nil {
+		return err
+	}
+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	dispatcher := app.NewDispatcher(loaded, logger)
+	if arguments[0] == "run" {
+		return run(ctx, dispatcher, logger)
+	}
+	if err := dispatcher.Check(ctx); err != nil {
+		return err
+	}
+	fmt.Println("settings are valid")
+	return nil
+}
+
+// run 在注销、关机和其他程序请求退出时也等收尾完成，否则重新开机后系统代理仍指向没有运行的程序，浏览器打不开网页。
+//
+// 本程序最先收尾退出，关机较慢时可能又被启动工具拉起来。这时再启动其他客户端，它会被强行结束，来不及恢复系统 DNS。
+func run(ctx context.Context, dispatcher *app.Dispatcher, logger *slog.Logger) error {
+	if platform.IsSessionEnding() {
+		return app.ErrSessionEnding
+	}
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	finished := make(chan struct{})
+	defer close(finished)
+	err := platform.WatchExitRequests(func(isSessionEnding bool) {
+		if isSessionEnding {
+			cancel(app.ErrSessionEnding)
+		} else {
+			cancel(nil)
+		}
+		<-finished
+	})
+	if err != nil {
+		logger.Warn("cannot watch for exit requests, turn off the system proxy before shutting down", "error", err)
+	}
+	return dispatcher.Run(ctx)
+}
