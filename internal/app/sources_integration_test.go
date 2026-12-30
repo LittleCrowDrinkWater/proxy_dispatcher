@@ -136,7 +136,7 @@ func TestSourcesAreManagedOnThePage(test *testing.T) {
 	waitUntil(test, "the node of the new address is used", uses("any.test", "first"))
 	stop()
 	stop = startDispatcher(test, configured)
-	waitUntil(test, "the source survives a restart", uses("any.test", "first"))
+	waitUntil(test, "the source survives a restart", func() bool { return uses("any.test", "first")() && isOperable(test, configured) })
 
 	send(test, configured, http.MethodDelete, "sources/client", "", http.StatusUnprocessableEntity)
 	send(test, configured, http.MethodPut, "services/global/settings", `{"policy":"","scope":{"direct":"never","sources":{"client":{"others":"manual"},"airport":{"others":"automatic"}}}}`, http.StatusNoContent)

@@ -92,7 +92,9 @@ func TestServicesAreChangedOnThePage(test *testing.T) {
 	})
 	stop()
 	stop = startDispatcher(test, configured)
-	waitUntil(test, "the service survives a restart", func() bool { return uses("video.test", "first")() && uses("any.test", "second")() })
+	waitUntil(test, "the service survives a restart", func() bool {
+		return uses("video.test", "first")() && uses("any.test", "second")() && isOperable(test, configured)
+	})
 	var described []status.ServiceSettings
 	call(test, configured, http.MethodGet, "/api/service_settings", "", http.StatusOK, &described)
 	index := slices.IndexFunc(described, func(service status.ServiceSettings) bool { return service.Name == "films" })

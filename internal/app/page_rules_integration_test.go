@@ -98,7 +98,9 @@ func TestPageRulesTakeEffectWithoutInterruptingConnections(test *testing.T) {
 	// 规则指向的服务从配置里去掉之后，其他规则照常有效
 	configured.Services = slices.Delete(configured.Services, 0, 1)
 	startDispatcher(test, configured)
-	waitUntil(test, "traffic falls back to the default service", func() bool { return fetch(test, configured, "any.test") == "second" })
+	waitUntil(test, "traffic falls back to the default service", func() bool {
+		return fetch(test, configured, "any.test") == "second" && isOperable(test, configured)
+	})
 	var saved []routing.CheckedRule
 	call(test, configured, http.MethodGet, "/api/page_rules", "", http.StatusOK, &saved)
 	inactive := 0

@@ -176,6 +176,12 @@ func TestLossyClientIsReplacedAndItsConnectionsSurvive(test *testing.T) {
 	}
 }
 
+// isOperable 用在重新启动之后：mihomo 自己会沿用上次的出口，所以网络恢复比页面可以操作更早。
+func isOperable(test *testing.T, configured *settings.Settings) bool {
+	test.Helper()
+	return fetchStatus(test, configured).Phase != status.PhaseStarting
+}
+
 func fetchStatus(test *testing.T, configured *settings.Settings) status.Snapshot {
 	test.Helper()
 	var snapshot status.Snapshot
