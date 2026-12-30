@@ -123,6 +123,23 @@ func TestCrashKeepsTheOriginalSettings(test *testing.T) {
 	}
 }
 
+func TestPausedProxyIsTurnedOnAgain(test *testing.T) {
+	memory, recordPath := &memoryAccess{current: original}, newRecordPath(test)
+	succeed(test, start(test, memory, ourAddress, recordPath).TurnOn())
+
+	restarted := start(test, memory, ourAddress, recordPath)
+	isRestored, err := restarted.Pause()
+	succeed(test, err)
+	expectSettings(test, memory, original)
+	if !isRestored {
+		test.Error("the original settings were restored")
+	}
+	resume(test, restarted, true)
+	expectState(test, restarted, status.SystemProxyOn, ourAddress)
+	closeSwitch(test, restarted)
+	expectSettings(test, memory, original)
+}
+
 func TestLaterChangesByOthersAreKept(test *testing.T) {
 	memory, recordPath := &memoryAccess{current: original}, newRecordPath(test)
 	proxySwitch := start(test, memory, ourAddress, recordPath)

@@ -55,15 +55,21 @@ func isAnswering(port int) bool {
 // ensurePortIsFree 同时检查 TCP 和 UDP。Windows 会为 Hyper-V 和 WSL 随机预留 UDP 端口，
 // mihomo 遇到这种端口时入口不会打开，但进程照常运行，不返回错误。
 func ensurePortIsFree(port int) error {
-	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
-	if err != nil {
+	if err := ensureTCPIsFree(port); err != nil {
 		return fmt.Errorf("listen_port %d is not available: %w", port, err)
 	}
-	defer listener.Close()
 	if err := ensureUDPIsFree(port); err != nil {
 		return fmt.Errorf("listen_port %d is not available, it may be reserved by Windows, choose another one: %w", port, err)
 	}
 	return nil
+}
+
+func ensureTCPIsFree(port int) error {
+	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		return err
+	}
+	return listener.Close()
 }
 
 func ensureUDPIsFree(port int) error {

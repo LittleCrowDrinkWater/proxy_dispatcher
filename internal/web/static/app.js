@@ -2,12 +2,14 @@ import { html, render, useEffect, useState } from "./vendor/htm_preact.js";
 import { Sidebar } from "./components/sidebar.js";
 import { Mark } from "./components/state_mark.js";
 import { useData } from "./lib/polling.js";
+import { useRestart } from "./lib/restart.js";
 import { collectNotices } from "./lib/summary.js";
 import { ConnectionsPage } from "./pages/connections.js";
 import { OutletsPage } from "./pages/outlets.js";
 import { OverviewPage } from "./pages/overview.js";
 import { RecordsPage } from "./pages/records.js";
 import { RulesPage } from "./pages/rules.js";
+import { SettingsPage } from "./pages/settings.js";
 
 const pages = [
   ["overview", "概览", OverviewPage],
@@ -15,22 +17,24 @@ const pages = [
   ["connections", "连接", ConnectionsPage],
   ["rules", "规则", RulesPage],
   ["records", "记录", RecordsPage],
+  ["settings", "设置", SettingsPage],
 ];
 
 function App() {
   const { page, parameter } = useRoute();
   const { data: snapshot, isFailing, refresh } = useData("api/status", 2000);
   const { data: traffic } = useData("api/traffic", 1000);
+  const { isRestarting, begin } = useRestart(snapshot, !isFailing);
   const [name, title, Page] = pages.find(([candidate]) => candidate === page) ?? pages[0];
   useEffect(() => {
     document.title = `${title} · 代理调度`;
     scrollTo(0, 0);
   }, [title]);
   return html`
-    <${Sidebar} pages=${pages} page=${name} snapshot=${snapshot} isConnected=${!isFailing} traffic=${traffic} />
+    <${Sidebar} pages=${pages} page=${name} snapshot=${snapshot} isConnected=${!isFailing} isRestarting=${isRestarting} traffic=${traffic} />
     <main class=${isFailing ? "stale" : ""}>
-      ${collectNotices(snapshot, !isFailing).map(([tone, text]) => html`<p key=${text} class="notice" role="alert"><${Mark} tone=${tone} />${text}</p>`)}
-      <${Page} key=${name} snapshot=${snapshot} isConnected=${!isFailing} traffic=${traffic} parameter=${parameter} refresh=${refresh} />
+      ${collectNotices(snapshot, !isFailing, isRestarting).map(([tone, text]) => html`<p key=${text} class="notice" role="alert"><${Mark} tone=${tone} />${text}</p>`)}
+      <${Page} key=${name} snapshot=${snapshot} isConnected=${!isFailing} traffic=${traffic} parameter=${parameter} refresh=${refresh} isRestarting=${isRestarting} onRestart=${begin} />
     </main>`;
 }
 

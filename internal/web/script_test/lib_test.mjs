@@ -4,6 +4,7 @@ import { withSpeeds } from "../static/lib/connections.js";
 import { bytes } from "../static/lib/format.js";
 import { describeEvent, describeOutlet, describeRule } from "../static/lib/labels.js";
 import { canSetRule, decodeTarget, describeTraffic, encodeTarget, rulesOf, sortRules, suggestRules, targetOptions } from "../static/lib/page_rules.js";
+import { changedFields, explainFailure, formOf, preferenceProblems, readForm } from "../static/lib/preferences.js";
 import { countryTitle } from "../static/lib/regions.js";
 import { changeOf, countUses, groupByRegion, nodeUse, renameProblem, serviceProblems, useOf, withNode, withRegion, withWholeSource } from "../static/lib/service_scope.js";
 import { describeOrder, describeSource, moved } from "../static/lib/sources.js";
@@ -57,6 +58,38 @@ test("rejected services and active virtual adapters are announced", () => {
   assert.deepEqual(collectNotices(snapshot, true).map(([tone]) => tone), ["critical", "warning"]);
   assert.equal(collectNotices({ phase: "running", services: null, active_tun_sources: null }, true).length, 0);
   assert.equal(collectNotices(null, false).length, 1);
+});
+
+test("port conflicts say which program to close", () => {
+  const conflict = (program) => ({ phase: "starting", services: null, listen_port_conflict: { port: 17900, program } });
+  assert.equal(describeOverall(conflict("clash.exe"), true).tone, "critical");
+  assert.match(collectNotices(conflict("clash.exe"), true)[0][1], /17900.*clash\.exe.*设置/);
+  assert.match(collectNotices(conflict(""), true)[0][1], /Windows/);
+  const [[tone, text]] = collectNotices({ phase: "running", services: [], page_conflict: { port: 17901, program: "other.exe" } }, true);
+  assert.equal(tone, "warning");
+  assert.match(text, /17901.*other\.exe/);
+});
+
+test("losing the connection while restarting is not a failure", () => {
+  const snapshot = { phase: "running", services: [], outlets: [] };
+  assert.equal(describeOverall(snapshot, false, true).tone, "idle");
+  assert.deepEqual(collectNotices(snapshot, false, true).map(([tone]) => tone), ["idle"]);
+});
+
+test("the settings form keeps what was typed", () => {
+  const values = { listen_port: 17900, web_port: 17901, tray_icon: true, interface_name: "", direct_dns: ["223.5.5.5", "1.1.1.1"] };
+  const form = formOf(values);
+  assert.equal(form.direct_dns, "223.5.5.5 1.1.1.1");
+  assert.deepEqual(changedFields(readForm(form), values), []);
+  const typed = readForm({ ...form, listen_port: " 18000 ", web_port: "17901a", direct_dns: " 223.5.5.5，https://1.1.1.1/dns-query " });
+  assert.deepEqual([typed.listen_port, typed.web_port, typed.direct_dns], [18000, 0, ["223.5.5.5", "https://1.1.1.1/dns-query"]]);
+  assert.deepEqual(changedFields(typed, values), ["listen_port", "web_port", "direct_dns"]);
+  assert.deepEqual(readForm({ ...form, direct_dns: "  " }).direct_dns, []);
+});
+
+test("a failure explains itself when the reason is known", () => {
+  assert.equal(explainFailure("the settings saved on the page are not used: ports_equal"), preferenceProblems.ports_equal);
+  assert.match(explainFailure("core did not become ready"), /core did not become ready/);
 });
 
 test("the tun text says what to do next", () => {

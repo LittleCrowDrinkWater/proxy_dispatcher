@@ -7,7 +7,7 @@ import { describeTraffic } from "../lib/page_rules.js";
 import { State } from "./state_mark.js";
 import { UseSelect } from "./use_select.js";
 
-export function ServiceCard({ service, rules, outlets, snapshot, usage, refresh, onEdit }) {
+export function ServiceCard({ service, rules, outlets, snapshot, usage, refresh, onSwitch, onEdit }) {
   const [problem, setProblem] = useState("");
   const [isBusy, setIsBusy] = useState(false);
   const current = outlets.get(service.current);
@@ -33,7 +33,7 @@ export function ServiceCard({ service, rules, outlets, snapshot, usage, refresh,
         <dt>备用</dt><dd>${standbys.join("、") || "暂无"}</dd>
       </dl>
       <div class="card_actions">
-        <a class="button" href=${`#/outlets/${encodeURIComponent(service.name)}`}>切换出口</a>
+        <button type="button" class="button" aria-haspopup="dialog" aria-label=${`切换 ${service.name} 的出口`} onClick=${onSwitch}>切换出口</button>
         <button type="button" class="button" aria-haspopup="dialog" aria-label=${`编辑 ${service.name}`} onClick=${onEdit}>编辑</button>
         ${service.is_pinned && html`<button type="button" class="button" disabled=${isBusy} onClick=${() => act(() => releaseOutlet(service.name))}>恢复自动</button>`}
         ${problem && html`<span role="alert">${problem}</span>`}

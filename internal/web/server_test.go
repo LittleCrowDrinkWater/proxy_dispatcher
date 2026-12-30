@@ -9,6 +9,7 @@ import (
 
 	"proxy_dispatcher/internal/routing"
 	"proxy_dispatcher/internal/scope"
+	"proxy_dispatcher/internal/settings"
 	"proxy_dispatcher/internal/status"
 )
 
@@ -42,6 +43,7 @@ func TestReading(test *testing.T) {
 		"rules":            {localHost, "/api/rules", "application/json", nil, http.StatusOK, `"kind":"Match"`},
 		"page rules":       {localHost, "/api/page_rules", "application/json", nil, http.StatusOK, `"value":"example.com","action":"direct"`},
 		"service settings": {localHost, "/api/service_settings", "application/json", nil, http.StatusOK, `"name":"global","policy":"sticky"`},
+		"preferences":      {localHost, "/api/preferences", "application/json", nil, http.StatusOK, `"listen_port":17950`},
 		"logs":             {localHost, "/api/logs?after=7", "application/json", nil, http.StatusOK, "[]"},
 		"not ready":        {localHost, "/api/connections", "text/plain", status.ErrNotReady, http.StatusServiceUnavailable, ""},
 		"core failure":     {localHost, "/api/rules", "text/plain", errors.New("core failure"), http.StatusInternalServerError, ""},
@@ -129,6 +131,10 @@ func TestChanging(test *testing.T) {
 		"rename from another site":       {http.MethodPut, localHost, "/api/services/video/name", `{"name":"music"}`, crossSite, nil, http.StatusForbidden, ""},
 		"delete a service":               {http.MethodDelete, localHost, "/api/services/video", "", sameOrigin, nil, http.StatusNoContent, "remove video"},
 		"add from another site":          {http.MethodPut, localHost, "/api/services/video", "", crossSite, nil, http.StatusForbidden, ""},
+		"save settings":                  {http.MethodPut, localHost, "/api/preferences", `{"listen_port":18000,"web_port":18001}`, sameOrigin, nil, http.StatusNoContent, "ports 18000 and 18001"},
+		"occupied port":                  {http.MethodPut, localHost, "/api/preferences", `{"listen_port":80}`, sameOrigin, settings.ProblemListenPortTaken, http.StatusUnprocessableEntity, "ports 80 and 0"},
+		"save from another site":         {http.MethodPut, localHost, "/api/preferences", `{"listen_port":18000}`, crossSite, nil, http.StatusForbidden, ""},
+		"reset settings":                 {http.MethodDelete, localHost, "/api/preferences", "", sameOrigin, nil, http.StatusNoContent, "reset settings"},
 		"check":                          {http.MethodPost, localHost, "/api/check", "", sameOrigin, nil, http.StatusNoContent, "check"},
 		"check by a link":                {http.MethodGet, localHost, "/api/check", "", crossSite, nil, http.StatusNotFound, ""},
 		"check from another site":        {http.MethodPost, localHost, "/api/check", "", crossSite, nil, http.StatusForbidden, ""},

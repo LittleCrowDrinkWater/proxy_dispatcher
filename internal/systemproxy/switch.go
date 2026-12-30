@@ -97,6 +97,17 @@ func (proxySwitch *Switch) Close() (bool, error) {
 	proxySwitch.mutex.Lock()
 	defer proxySwitch.mutex.Unlock()
 	proxySwitch.isClosed = true
+	return proxySwitch.pause()
+}
+
+// Pause 暂时恢复原来的设置，代理可以使用之后由 Resume 重新打开。
+func (proxySwitch *Switch) Pause() (bool, error) {
+	proxySwitch.mutex.Lock()
+	defer proxySwitch.mutex.Unlock()
+	return proxySwitch.pause()
+}
+
+func (proxySwitch *Switch) pause() (bool, error) {
 	// 没有记录就不是本实例打开的，可能属于使用同一端口的另一个实例
 	if proxySwitch.record.Previous == nil {
 		return false, nil

@@ -1,3 +1,5 @@
+# listen_port、web_port、tray_icon、interface_name、direct_dns、china_direct 和 strict_route 也可以在页面的「设置」里改，改过的以页面为准
+
 # 本机代理入口，HTTP 和 SOCKS5 共用，只监听 127.0.0.1。默认 17900，避开常见客户端的端口
 listen_port: 17900
 

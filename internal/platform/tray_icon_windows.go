@@ -41,7 +41,6 @@ var (
 	registerWindowMessage = user32.NewProc("RegisterWindowMessageW")
 	setTimer              = user32.NewProc("SetTimer")
 	killTimer             = user32.NewProc("KillTimer")
-	sendMessage           = user32.NewProc("SendMessageW")
 	findWindow            = user32.NewProc("FindWindowW")
 	dpiForWindow          = user32.NewProc("GetDpiForWindow")
 	dpiForSystem          = user32.NewProc("GetDpiForSystem")
@@ -58,7 +57,7 @@ type trayWindow struct {
 	lastClick      time.Time
 }
 
-// Show 显示图标，返回移除它的函数。一个进程只能显示一个。
+// Show 显示图标，返回移除它的函数。一个进程同时只能显示一个，移除之后可以再次显示。
 func (icon TrayIcon) Show() (func(), error) {
 	name, err := windows.UTF16PtrFromString("TaskbarCreated")
 	if err != nil {
@@ -66,10 +65,14 @@ func (icon TrayIcon) Show() (func(), error) {
 	}
 	shown := &trayWindow{icon: icon}
 	shown.taskbarCreated, _, _ = registerWindowMessage.Call(uintptr(unsafe.Pointer(name)))
-	if _, err := openHiddenWindow(trayWindowName, shown.handle); err != nil {
+	window, err := openHiddenWindow(trayWindowName, shown.handle)
+	if err != nil {
 		return nil, err
 	}
-	return func() { _, _, _ = sendMessage.Call(shown.window, messageHide, 0, 0) }, nil
+	return func() {
+		_, _, _ = sendMessage.Call(window.handle, messageHide, 0, 0)
+		window.close()
+	}, nil
 }
 
 func (shown *trayWindow) handle(window, message, _, second uintptr) (uintptr, bool) {

@@ -1,8 +1,10 @@
 import { elapsed } from "./format.js";
 import { indexOutlets } from "./outlets.js";
 
-export function describeOverall(snapshot, isConnected) {
+export function describeOverall(snapshot, isConnected, isRestarting = false) {
+  if (isRestarting) return { tone: "idle", text: "正在重新启动" };
   if (!isConnected) return { tone: "critical", text: "程序没有运行" };
+  if (snapshot?.listen_port_conflict) return { tone: "critical", text: "代理端口被占用" };
   if (!snapshot || snapshot.phase === "starting") return { tone: "idle", text: "正在启动" };
   if (snapshot.phase === "checking") return { tone: "idle", text: "正在首次检测" };
   if (snapshot.is_offline) return { tone: "critical", text: "网络断开" };
@@ -59,10 +61,20 @@ export function describeTun({ state, other_adapter: other, problem }, isAsking) 
   }
 }
 
-export function collectNotices(snapshot, isConnected) {
+export function collectNotices(snapshot, isConnected, isRestarting = false) {
+  if (isRestarting) return [["idle", "正在用新的设置重新启动，网络会中断几秒。"]];
   if (!isConnected) return [["critical", snapshot ? "连接不上调度程序，下面是断开之前的状态。" : "连接不上调度程序，请确认它正在运行。"]];
   if (!snapshot) return [];
   const notices = [];
+  const { listen_port_conflict: entrance, page_conflict: page } = snapshot;
+  if (entrance) {
+    notices.push(["critical", entrance.program
+      ? `代理端口 ${entrance.port} 正被 ${entrance.program} 占用，代理还没有启动。关掉那个程序后会自动继续，也可以在「设置」里换一个端口。`
+      : `代理端口 ${entrance.port} 用不了，可能被 Windows 保留了，代理还没有启动。请在「设置」里换一个端口。`]);
+  }
+  if (page) {
+    notices.push(["warning", `页面端口 ${page.port} ${page.program ? `正被 ${page.program} 占用` : "用不了"}，这次临时换了一个，下次启动时地址还会变。建议在「设置」里换一个固定的端口。`]);
+  }
   if (snapshot.is_offline) notices.push(["critical", "直连和已检测的出口都连不上，按断网处理：保持现有出口，恢复后继续检测。"]);
   for (const service of rejectedServices(snapshot)) {
     notices.push(["critical", `${service.name} 没有可用的出口，请求正在被拒绝，没有改为直连。找到可用的出口后会自动恢复。`]);

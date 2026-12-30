@@ -35,10 +35,10 @@ func (dispatcher *Dispatcher) SetTun(ctx context.Context, isOn bool) error {
 		return status.ErrNotReady
 	}
 	// 等待授权时再次点击不能弹出第二个授权窗口
-	if !dispatcher.tunChange.TryLock() {
+	if !dispatcher.coreChange.TryLock() {
 		return status.ErrNotReady
 	}
-	defer dispatcher.tunChange.Unlock()
+	defer dispatcher.coreChange.Unlock()
 	// 用户授权时可能已经关掉页面，仍然要完成切换
 	ctx = context.WithoutCancel(ctx)
 	if isOn && !dispatcher.tun.isOn() {

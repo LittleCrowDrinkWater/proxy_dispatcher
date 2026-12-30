@@ -5,6 +5,7 @@ import (
 
 	"proxy_dispatcher/internal/routing"
 	"proxy_dispatcher/internal/scope"
+	"proxy_dispatcher/internal/settings"
 	"proxy_dispatcher/internal/status"
 )
 
@@ -20,6 +21,7 @@ type Backend interface {
 	PageRules() ([]routing.CheckedRule, error)
 	// ServiceSettings 返回每个服务现在使用的设置
 	ServiceSettings() ([]status.ServiceSettings, error)
+	Preferences() (status.Preferences, error)
 
 	// SelectOutlet 让服务固定使用一个出口
 	SelectOutlet(ctx context.Context, service, outletName string) error
@@ -40,6 +42,10 @@ type Backend interface {
 	RenameService(ctx context.Context, name, renamed string) error
 	// DeleteService 只能删除在页面上添加的服务
 	DeleteService(ctx context.Context, name string) error
+	// SavePreferences 保存设置并重新启动代理，现有的连接会断开
+	SavePreferences(ctx context.Context, values settings.Preferences) error
+	// ResetPreferences 恢复配置文件里的设置
+	ResetPreferences(ctx context.Context) error
 	// SetSystemProxy 让系统代理指向本程序，或者恢复原来的设置
 	SetSystemProxy(ctx context.Context, isOn bool) error
 	// SetTun 打开或关闭 TUN，第一次打开时会等用户在 Windows 的提示里授权

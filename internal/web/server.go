@@ -13,11 +13,12 @@ import (
 
 	"proxy_dispatcher/internal/routing"
 	"proxy_dispatcher/internal/scope"
+	"proxy_dispatcher/internal/settings"
 	"proxy_dispatcher/internal/status"
 )
 
-// 页面只使用自带的文件，不加载任何外部资源
-const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+// 页面只使用自带的文件，不加载任何外部资源。换了页面端口之后，要等本机的新地址能打开再跳转，所以允许连接本机的其他端口
+const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' http://127.0.0.1:*; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 const requestLimit = 64 << 10
 
@@ -64,6 +65,10 @@ func addReadingRoutes(routes *http.ServeMux, backend Backend) {
 	routes.HandleFunc("GET /api/service_settings", func(writer http.ResponseWriter, _ *http.Request) {
 		services, err := backend.ServiceSettings()
 		answerWith(writer, services, err)
+	})
+	routes.HandleFunc("GET /api/preferences", func(writer http.ResponseWriter, _ *http.Request) {
+		preferences, err := backend.Preferences()
+		answerWith(writer, preferences, err)
 	})
 }
 
@@ -120,6 +125,15 @@ func addChangingRoutes(routes *http.ServeMux, backend Backend) {
 	})
 	routes.HandleFunc("DELETE /api/services/{service}", func(writer http.ResponseWriter, request *http.Request) {
 		answer(writer, backend.DeleteService(request.Context(), request.PathValue("service")))
+	})
+	routes.HandleFunc("PUT /api/preferences", func(writer http.ResponseWriter, request *http.Request) {
+		var values settings.Preferences
+		if decode(writer, request, &values) {
+			answer(writer, backend.SavePreferences(request.Context(), values))
+		}
+	})
+	routes.HandleFunc("DELETE /api/preferences", func(writer http.ResponseWriter, request *http.Request) {
+		answer(writer, backend.ResetPreferences(request.Context()))
 	})
 	routes.HandleFunc("PUT /api/system_proxy", changeSwitch(backend.SetSystemProxy))
 	routes.HandleFunc("PUT /api/tun", changeSwitch(backend.SetTun))
@@ -178,6 +192,10 @@ func answer(writer http.ResponseWriter, err error) {
 		return
 	}
 	if problem, isServiceProblem := errors.AsType[scope.Problem](err); isServiceProblem {
+		http.Error(writer, string(problem), http.StatusUnprocessableEntity)
+		return
+	}
+	if problem, isSettingsProblem := errors.AsType[settings.Problem](err); isSettingsProblem {
 		http.Error(writer, string(problem), http.StatusUnprocessableEntity)
 		return
 	}

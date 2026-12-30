@@ -95,7 +95,7 @@ func newTestDispatcher(test *testing.T, configured *settings.Settings) *Dispatch
 	dispatcher.targets = probe.Targets{Sites: []string{"http://blocked.test/", exit.URL + "/open"}, ExitURL: exit.URL + "/trace"}
 	dispatcher.screenURL = "http://screen.test/"
 	// 测试不能改动正在使用的系统代理
-	dispatcher.systemProxy = newTestSystemProxy(&memoryAccess{}, configured)
+	dispatcher.systemProxy = newTestSystemProxy(&memoryAccess{}, dispatcher.settings)
 	// 测试不能请求授权，也不能受这台电脑上其他程序的 TUN 影响
 	dispatcher.host = &simulatedHost{configured: configured}
 	dispatcher.findAdapter = func() (platform.DefaultAdapter, error) { return platform.DefaultAdapter{Name: "WLAN"}, nil }

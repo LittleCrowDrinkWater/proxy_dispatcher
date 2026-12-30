@@ -50,8 +50,11 @@ func WatchExitRequests(onExit func(isSessionEnding bool)) error {
 		}
 		return 0, false
 	})
-	controlWindow.Store(window)
-	return err
+	if err != nil {
+		return err
+	}
+	controlWindow.Store(window.handle)
+	return nil
 }
 
 // IsSessionEnding 判断系统是否正在注销或关机，关机被取消后恢复为假。

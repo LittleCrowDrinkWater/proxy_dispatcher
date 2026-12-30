@@ -7,7 +7,7 @@ import { currentRates } from "../lib/traffic.js";
 import { Icon } from "./icons.js";
 import { State } from "./state_mark.js";
 
-export function Sidebar({ pages, page, snapshot, isConnected, traffic }) {
+export function Sidebar({ pages, page, snapshot, isConnected, isRestarting, traffic }) {
   const rates = currentRates(traffic);
   const outlets = snapshot?.outlets ?? [];
   return html`
@@ -25,7 +25,7 @@ export function Sidebar({ pages, page, snapshot, isConnected, traffic }) {
           <dt><${Icon} name="download" /><span class="hidden_text">下载</span></dt><dd>${speed(rates.download)}</dd>
           <dt><${Icon} name="upload" /><span class="hidden_text">上传</span></dt><dd>${speed(rates.upload)}</dd>
         </dl>
-        <div role="status"><${State} ...${describeOverall(snapshot, isConnected)} /></div>
+        <div role="status"><${State} ...${describeOverall(snapshot, isConnected, isRestarting)} /></div>
         <p class="muted versions">${describeVersion(snapshot, isConnected)}</p>
         <${ThemeSwitch} />
       </div>

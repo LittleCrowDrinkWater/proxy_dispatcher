@@ -77,10 +77,18 @@ type Dispatcher struct {
 	pageRules   *pageRuleStore
 	systemProxy *systemproxy.Switch
 	tun         *tunSwitch
-	tunChange   sync.Mutex
-	host        elevatedHost
-	findAdapter func() (platform.DefaultAdapter, error)
-	isTunUp     func() bool
+	// coreChange 保证切换 TUN 和修改设置不会同时进行，它们都要重新启动内核
+	coreChange  sync.Mutex
+	preferences *preferenceStore
+	// stop 结束 Run，并说明原因
+	stop context.CancelCauseFunc
+	// pagePort 是页面实际使用的端口，没有页面时为零
+	pagePort       int
+	pageConflict   *status.PortConflict
+	listenConflict atomic.Pointer[status.PortConflict]
+	host           elevatedHost
+	findAdapter    func() (platform.DefaultAdapter, error)
+	isTunUp        func() bool
 	// tunResumeDelay 是障碍消失后，自动打开 TUN 之前的等待时间
 	tunResumeDelay time.Duration
 	published      atomic.Pointer[status.Snapshot]
@@ -98,7 +106,15 @@ type Dispatcher struct {
 	readOnly   bool
 }
 
+// NewDispatcher 使用配置文件里的设置，用户在页面上改过的部分以页面为准。
 func NewDispatcher(configured *settings.Settings, logger *slog.Logger) *Dispatcher {
+	preferences := loadPreferences(filepath.Join(configured.DataDir, "preferences.json"), configured)
+	dispatcher := newDispatcher(preferences.effective, logger)
+	dispatcher.preferences = preferences
+	return dispatcher
+}
+
+func newDispatcher(configured *settings.Settings, logger *slog.Logger) *Dispatcher {
 	logs := activity.NewLogHistory()
 	// 失败时得到的安装不受支持，页面上会显示 TUN 不可用
 	installation, _ := elevation.NewInstallation(configured.DataDir, configured.Core.Path)
@@ -135,8 +151,20 @@ func (dispatcher *Dispatcher) Check(ctx context.Context) error {
 	return dispatcher.prepare(ctx)
 }
 
-// Run 一直运行到 ctx 被取消，返回前会结束 mihomo。
+// Run 一直运行到 ctx 被取消，返回前会结束 mihomo。用户保存了新的设置时返回 errRestartRequested。
 func (dispatcher *Dispatcher) Run(ctx context.Context) error {
+	ctx, dispatcher.stop = context.WithCancelCause(ctx)
+	defer dispatcher.stop(nil)
+	if err := dispatcher.run(ctx); err != nil {
+		return err
+	}
+	if cause := context.Cause(ctx); errors.Is(cause, errRestartRequested) {
+		return cause
+	}
+	return nil
+}
+
+func (dispatcher *Dispatcher) run(ctx context.Context) error {
 	if err := os.MkdirAll(dispatcher.settings.DataDir, 0o700); err != nil {
 		return fmt.Errorf("create data directory: %w", err)
 	}
@@ -169,13 +197,16 @@ func (dispatcher *Dispatcher) Run(ctx context.Context) error {
 	if hostStopped || stopped {
 		dispatcher.logger.Info("stopped the core left by the previous run")
 	}
-	if err := ensurePortIsFree(dispatcher.settings.ListenPort); err != nil {
-		return err
+	if failure := dispatcher.preferences.failure; failure != nil {
+		dispatcher.logger.Warn("some settings are not used", "reason", failure)
 	}
 	// 读取来源可能需要几十秒，先打开页面，让用户知道正在启动
-	pageAddress, stopWeb := dispatcher.startWeb()
+	pageAddress, stopWeb := dispatcher.startWeb(ctx)
 	defer stopWeb()
 	hideTrayIcon = dispatcher.showTrayIcon(pageAddress)
+	if err := dispatcher.waitForListenPort(ctx); err != nil {
+		return ignoreCancellation(ctx, err)
+	}
 	if err := dispatcher.prepare(ctx); err != nil {
 		return ignoreCancellation(ctx, err)
 	}
@@ -202,6 +233,9 @@ func (dispatcher *Dispatcher) prepare(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// 用户可能把端口设在自动分配的范围里，此时它还没有打开
+	issuedPorts.Store(dispatcher.settings.ListenPort, struct{}{})
+	issuedPorts.Store(dispatcher.settings.WebPort, struct{}{})
 	ports, err := allocatePorts(dispatcher.settings.ProbeSlots + 1)
 	if err != nil {
 		return err

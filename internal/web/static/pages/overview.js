@@ -3,6 +3,7 @@ import { CheckButton } from "../components/check_button.js";
 import { Entrance } from "../components/entrance.js";
 import { EventList } from "../components/event_list.js";
 import { NewService } from "../components/new_service.js";
+import { OutletDialog } from "../components/outlet_dialog.js";
 import { PageHead } from "../components/page_head.js";
 import { ServiceCard } from "../components/service_card.js";
 import { ServiceSettings } from "../components/service_settings.js";
@@ -22,12 +23,14 @@ export function OverviewPage({ snapshot, isConnected, traffic, refresh }) {
   const isStarted = snapshot?.phase !== "starting";
   const { connections } = useConnections(2000, isStarted);
   const { data: rules, refresh: refreshRules } = useData("api/page_rules", 3000, isStarted);
-  const [isAdding, setIsAdding] = useState(false);
-  const [edited, setEdited] = useState("");
+  // 正在显示的弹框，以及它针对的服务
+  const [opened, setOpened] = useState({ dialog: "", service: "" });
   const outlets = indexOutlets(snapshot);
   const usages = summarizeByService(connections);
   const services = snapshot?.services ?? [];
-  const edit = (name) => { setIsAdding(false); setEdited(name); };
+  const open = (dialog, service = "") => setOpened({ dialog, service });
+  const close = () => open("");
+  const switched = opened.dialog === "switch" && services.find(({ name }) => name === opened.service);
   const refreshServices = () => Promise.all([refresh(), refreshRules()]);
   return html`
     <${PageHead} title="概览" summary=${describeSchedule(snapshot, isConnected)}><${CheckButton} snapshot=${snapshot} refresh=${refresh} /></${PageHead}>
@@ -35,14 +38,15 @@ export function OverviewPage({ snapshot, isConnected, traffic, refresh }) {
     <${Tun} snapshot=${snapshot} isConnected=${isConnected} refresh=${refresh} />
     <div class="section_head">
       <h2>服务</h2>
-      ${services.length > 0 && html`<button type="button" class="button" aria-haspopup="dialog" onClick=${() => setIsAdding(true)}>添加服务</button>`}
+      ${services.length > 0 && html`<button type="button" class="button" aria-haspopup="dialog" onClick=${() => open("new")}>添加服务</button>`}
     </div>
-    ${isAdding && html`<${NewService} refresh=${refresh} onAdded=${edit} onClose=${() => setIsAdding(false)} />`}
+    ${opened.dialog === "new" && html`<${NewService} refresh=${refresh} onAdded=${(name) => open("edit", name)} onClose=${close} />`}
     <div class="services">
-      ${services.length === 0 && html`<p class="card empty">正在读取节点并启动代理，通常需要十几秒。</p>`}
-      ${services.map((service) => html`<${ServiceCard} key=${service.name} service=${service} rules=${rules} outlets=${outlets} snapshot=${snapshot} usage=${usages.get(service.name)} refresh=${refresh} onEdit=${() => edit(service.name)} />`)}
+      ${services.length === 0 && html`<p class="card empty">${snapshot?.listen_port_conflict ? "代理端口空出来之后才会启动。" : "正在读取节点并启动代理，通常需要十几秒。"}</p>`}
+      ${services.map((service) => html`<${ServiceCard} key=${service.name} service=${service} rules=${rules} outlets=${outlets} snapshot=${snapshot} usage=${usages.get(service.name)} refresh=${refresh} onSwitch=${() => open("switch", service.name)} onEdit=${() => open("edit", service.name)} />`)}
     </div>
-    ${edited && html`<${ServiceSettings} key=${edited} name=${edited} snapshot=${snapshot} refresh=${refreshServices} onClose=${() => edit("")} onRename=${() => edit("")} onDelete=${() => edit("")} />`}
+    ${switched && html`<${OutletDialog} service=${switched} snapshot=${snapshot} refresh=${refresh} onClose=${close} />`}
+    ${opened.dialog === "edit" && html`<${ServiceSettings} key=${opened.service} name=${opened.service} snapshot=${snapshot} refresh=${refreshServices} onClose=${close} onRename=${close} onDelete=${close} />`}
     <${Sources} snapshot=${snapshot} refresh=${refresh} />
     <${TrafficPanel} traffic=${traffic} connectionCount=${connections?.length} />
     <div class="columns">

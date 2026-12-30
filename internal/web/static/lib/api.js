@@ -1,4 +1,5 @@
 import { ruleProblems } from "./page_rules.js";
+import { preferenceProblems } from "./preferences.js";
 import { changeOf, serviceProblems } from "./service_scope.js";
 
 const problems = {
@@ -70,6 +71,15 @@ export function renameService(service, name) {
 
 export function deleteService(service) {
   return change("DELETE", servicePath(service), undefined, { known: serviceProblems });
+}
+
+// 保存前会试一遍新的设置，第一次打开国内直连时还要下载 IP 数据库，所以时间放得很宽
+export function savePreferences(values) {
+  return change("PUT", "api/preferences", values, { timeout: 180000, known: preferenceProblems });
+}
+
+export function resetPreferences() {
+  return change("DELETE", "api/preferences", undefined, { timeout: 180000, known: preferenceProblems });
 }
 
 export function closeConnection(id) {

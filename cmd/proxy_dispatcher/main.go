@@ -48,11 +48,11 @@ func execute(ctx context.Context, arguments []string) error {
 		return err
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
-	dispatcher := app.NewDispatcher(loaded, logger)
+	create := func() *app.Dispatcher { return app.NewDispatcher(loaded, logger) }
 	if arguments[0] == "run" {
-		return run(ctx, dispatcher, logger)
+		return run(ctx, create, logger)
 	}
-	if err := dispatcher.Check(ctx); err != nil {
+	if err := create().Check(ctx); err != nil {
 		return err
 	}
 	fmt.Println("settings are valid")
@@ -62,7 +62,7 @@ func execute(ctx context.Context, arguments []string) error {
 // run 在注销、关机和其他程序请求退出时也等收尾完成，否则重新开机后系统代理仍指向没有运行的程序，浏览器打不开网页。
 //
 // 本程序最先收尾退出，关机较慢时可能又被启动工具拉起来。这时再启动其他客户端，它会被强行结束，来不及恢复系统 DNS。
-func run(ctx context.Context, dispatcher *app.Dispatcher, logger *slog.Logger) error {
+func run(ctx context.Context, create func() *app.Dispatcher, logger *slog.Logger) error {
 	if platform.IsSessionEnding() {
 		return app.ErrSessionEnding
 	}
@@ -81,5 +81,5 @@ func run(ctx context.Context, dispatcher *app.Dispatcher, logger *slog.Logger) e
 	if err != nil {
 		logger.Warn("cannot watch for exit requests, turn off the system proxy before shutting down", "error", err)
 	}
-	return dispatcher.Run(ctx)
+	return app.RunWithRestarts(ctx, create)
 }

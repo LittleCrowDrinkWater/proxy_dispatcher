@@ -7,6 +7,10 @@ type Snapshot struct {
 	Phase      Phase     `json:"phase"`
 	ListenPort int       `json:"listen_port"`
 	StartedAt  time.Time `json:"started_at"`
+	// ListenPortConflict 不为空时，代理正在等这个端口空出来
+	ListenPortConflict *PortConflict `json:"listen_port_conflict"`
+	// PageConflict 不为空时，页面临时用了别的端口
+	PageConflict *PortConflict `json:"page_conflict"`
 	// CoreVersion 在 mihomo 启动之前为空
 	CoreVersion string      `json:"core_version"`
 	UpdatedAt   time.Time   `json:"updated_at,omitzero"`

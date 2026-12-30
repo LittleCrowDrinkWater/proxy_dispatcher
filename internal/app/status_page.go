@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"net"
 	"net/http"
@@ -11,21 +12,21 @@ import (
 )
 
 // startWeb 打开状态页面，返回它的网址和关闭它的函数。页面打不开不影响代理，只记录原因，此时网址为空。
-func (dispatcher *Dispatcher) startWeb() (string, func()) {
-	port := dispatcher.settings.WebPort
-	if port == 0 {
+func (dispatcher *Dispatcher) startWeb(ctx context.Context) (string, func()) {
+	if dispatcher.settings.WebPort == 0 {
 		return "", func() {}
 	}
-	address := localAddress(port)
-	server, err := web.NewServer(port, dispatcher)
-	var listener net.Listener
+	listener, err := dispatcher.listenForPage()
+	var server *http.Server
 	if err == nil {
-		listener, err = net.Listen("tcp", address)
+		dispatcher.pagePort = listener.Addr().(*net.TCPAddr).Port
+		server, err = web.NewServer(dispatcher.pagePort, dispatcher)
 	}
 	if err != nil {
-		dispatcher.logger.Error("the status page is not available, change web_port if the port is occupied", "address", address, "error", err)
+		dispatcher.logger.Error("the status page is not available", "error", err)
 		return "", func() {}
 	}
+	address := localAddress(dispatcher.pagePort)
 	go func() {
 		if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 			dispatcher.logger.Error("the status page stopped", "error", err)
@@ -33,7 +34,30 @@ func (dispatcher *Dispatcher) startWeb() (string, func()) {
 	}()
 	pageAddress := "http://" + address
 	dispatcher.logger.Info("status page", "address", pageAddress)
-	return pageAddress, func() { _ = server.Close() }
+	return pageAddress, func() {
+		if errors.Is(context.Cause(ctx), errRestartRequested) {
+			graceContext, cancel := context.WithTimeout(context.Background(), answerGrace)
+			defer cancel()
+			_ = server.Shutdown(graceContext)
+		}
+		_ = server.Close()
+	}
+}
+
+// listenForPage 在端口被占用时临时换一个：用户要靠这个页面才能改端口。
+func (dispatcher *Dispatcher) listenForPage() (net.Listener, error) {
+	port := dispatcher.settings.WebPort
+	listener, err := net.Listen("tcp", localAddress(port))
+	if err == nil {
+		return listener, nil
+	}
+	dispatcher.pageConflict = describeConflict(port)
+	dispatcher.logger.Error("web_port is not available, using another port for now", "port", port, "error", err)
+	ports, err := allocatePorts(1)
+	if err != nil {
+		return nil, err
+	}
+	return net.Listen("tcp", localAddress(ports[0]))
 }
 
 func (dispatcher *Dispatcher) publish(snapshot status.Snapshot) {
@@ -65,6 +89,7 @@ func (dispatcher *Dispatcher) Snapshot() status.Snapshot {
 	}
 	// 用户和其他程序随时可能改动系统代理或打开自己的 TUN，所以每次都重新读取
 	snapshot.SystemProxy = dispatcher.systemProxy.State()
+	snapshot.ListenPortConflict, snapshot.PageConflict = dispatcher.listenConflict.Load(), dispatcher.pageConflict
 	snapshot.Tun = dispatcher.describeTun()
 	return snapshot
 }

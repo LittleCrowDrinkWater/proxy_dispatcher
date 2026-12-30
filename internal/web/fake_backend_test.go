@@ -7,6 +7,7 @@ import (
 
 	"proxy_dispatcher/internal/routing"
 	"proxy_dispatcher/internal/scope"
+	"proxy_dispatcher/internal/settings"
 	"proxy_dispatcher/internal/status"
 )
 
@@ -60,6 +61,18 @@ func (fake *fakeBackend) DeletePageRules(context.Context) error {
 
 func (fake *fakeBackend) ServiceSettings() ([]status.ServiceSettings, error) {
 	return []status.ServiceSettings{{Name: "global", Policy: "sticky"}}, fake.err
+}
+
+func (fake *fakeBackend) Preferences() (status.Preferences, error) {
+	return status.Preferences{Values: settings.Preferences{ListenPort: 17950}}, fake.err
+}
+
+func (fake *fakeBackend) SavePreferences(_ context.Context, values settings.Preferences) error {
+	return fake.record("ports %d and %d", values.ListenPort, values.WebPort)
+}
+
+func (fake *fakeBackend) ResetPreferences(context.Context) error {
+	return fake.record("reset settings")
 }
 
 func (fake *fakeBackend) ChangeService(_ context.Context, name string, change scope.Change) error {
