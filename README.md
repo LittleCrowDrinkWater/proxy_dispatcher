@@ -1,38 +1,156 @@
 # proxy_dispatcher
 
-把机场订阅、分享链接和其他代理客户端的本地端口统一登记成「出口」，按服务选择使用哪一个。流量转发由 [mihomo](https://github.com/MetaCubeX/mihomo) 完成。
+在一台 Windows 电脑上同时管理多个代理来源：持续检测每个节点，失效时自动换到可用的，不同的网站可以使用不同的节点。
 
-当前处于早期开发阶段：可以登记出口、持续检测并按服务自动切换，包括识别端口正常但流量已经变成直连的情况。所有出口都失效时拒绝请求，不会改为直连。TUN 刚刚完成，还没有长时间使用过。
+> **English:** A local dispatcher for Windows that registers proxy subscriptions, share links and local proxy clients as "outlets", detects silent failures (including a proxy that has quietly become a direct connection) and switches per service. Traffic is forwarded by [mihomo](https://github.com/MetaCubeX/mihomo). The web page and the documents are in Chinese.
 
-## 使用
+![概览页，图中的节点是示例数据](docs/images/overview.png)
 
-需要 Go 1.27 和 mihomo 可执行文件。
+## 解决什么问题
 
-```powershell
-Copy-Item config.example.yaml config.yaml   # 然后填写 mihomo 位置和代理来源
-go build -o bin/ ./cmd/proxy_dispatcher
-bin\proxy_dispatcher.exe check              # 只校验配置
-bin\proxy_dispatcher.exe run                # 启动，按 Ctrl+C 结束
+- **多个代理只能开一个，坏了要手动换。** 机场订阅、分享链接和其他代理客户端的本地端口在这里统一登记成「出口」，由程序挑选和切换。
+- **代理失效后可能悄悄变成直连。** 这时端口正常，国内网站也能打开，普通的健康检查发现不了。本程序每次都和真正的直连对照，能识别这种情况。
+- **节点时好时坏，或者延迟低但很慢。** 除了能不能连上，还会统计近期的故障次数，换之前先比较几个候选的下载快慢。
+- **不同的网站需要不同的节点。** 看视频只求快，账号类网站则希望地址尽量不变。每个服务可以单独选节点和切换方式。
+
+所有出口都失效时会拒绝请求，不会悄悄改成直连。
+
+## 功能
+
+- **自动切换**：节点失效后通常十几秒内换走。灵敏度分「灵敏、标准、稳定」三档，每个服务单独设置。
+- **手动切换**：可以固定使用某个节点，它失效时仍会自动换走，随时可以恢复自动。
+- **分流规则**：指定某个网站、程序或 IP 段走哪个服务、直连或屏蔽，马上生效，不用重启。
+- **三种入口**：本机端口（HTTP 和 SOCKS5 共用）、系统代理、TUN。
+- **本地网页**：查看节点状态、切换原因、实时速度、每条连接和运行日志，上面的设置都可以在页面上改。
+- **处理端口冲突**：端口被占用时说明是哪个程序，可以当场换一个。
+
+## 系统要求
+
+| 项目 | 要求 |
+|---|---|
+| 系统 | Windows 10 或 11。其他系统能编译，但没有测试过，系统代理、TUN 和托盘图标都不支持 |
+| [mihomo](https://github.com/MetaCubeX/mihomo/releases) | 需要自己下载，用 v1.19.35 测试过 |
+| [Go](https://go.dev/dl/) | 1.27 或更新，只在编译时需要 |
+
+## 快速开始
+
+1. 下载源码并编译：
+
+   ```powershell
+   git clone https://github.com/LittleCrowDrinkWater/proxy_dispatcher.git
+   cd proxy_dispatcher
+   go build -o bin/ ./cmd/proxy_dispatcher
+   Copy-Item config.example.yaml config.yaml
+   ```
+
+2. 编辑 `config.yaml`，至少填写 mihomo 的位置和一个来源：
+
+   ```yaml
+   core:
+     path: C:\path\to\mihomo.exe
+
+   sources:
+     - name: airport
+       type: subscription
+       url: https://example.com/subscription
+
+   services:
+     - name: global
+       match: [default]
+       outlets: [airport]
+   ```
+
+3. 检查配置，然后启动：
+
+   ```powershell
+   bin\proxy_dispatcher.exe check
+   bin\proxy_dispatcher.exe run     # 按 Ctrl+C 结束
+   ```
+
+4. 点击任务栏右边的图标，或者打开 <http://127.0.0.1:17901>，再选一种入口：
+
+   | 入口 | 适合 | 怎么用 |
+   |---|---|---|
+   | 系统代理 | 浏览器等大多数程序 | 在概览页打开开关，退出时恢复原来的设置 |
+   | TUN | 命令行程序、游戏等不看系统代理的程序 | 在概览页打开开关，第一次需要授权 |
+   | 本机端口 | 只让个别程序使用代理 | 把程序的代理设为 `127.0.0.1:17900` |
+
+## 配置
+
+全部配置项和说明见 [config.example.yaml](config.example.yaml)。在页面上改过的优先于配置文件，可以恢复成配置文件里的。
+
+### 来源
+
+| 类型 | 写法 | 说明 |
+|---|---|---|
+| 订阅地址 | `type: subscription` 加 `url` | 定时更新 |
+| 本地的 Clash 配置 | `type: subscription` 加 `path` | 读取其中的节点 |
+| 分享链接 | `type: subscription` 加 `links` | 支持的协议以 mihomo 为准 |
+| 其他代理客户端 | `type: local_proxy` 加 `endpoint` | 填它的本地端口，整个客户端作为一个出口 |
+| Ninja | 再加上 `client: ninja` | 每个节点单独登记，也可以由本程序在后台启动它 |
+
+### 服务
+
+一个服务是一组网站，加上它可以使用的出口：
+
+```yaml
+services:
+  - name: claude
+    match: [claude.ai, claude.com, anthropic.com]
+    policy: sticky
+    outlets: [direct, "airport:美国|日本"]   # direct 是直连，冒号后面是节点名称的正则
+
+  - name: global
+    match: [default]                          # 接收其他服务没有匹配到的流量，必须有且只有一个
+    policy: prefer_order
+    outlets: [ninja, airport]
 ```
 
-启动后点击通知区域的图标，或者用浏览器打开 <http://127.0.0.1:17901>。打开「系统代理」开关，浏览器等程序就会自动经过这里，退出时恢复原来的设置。命令行程序不看系统代理，可以打开「TUN」开关接管全机流量，或者把代理设为 `127.0.0.1:17900`。页面只能在本机打开，还可以：
+| 切换方式 | 行为 |
+|---|---|
+| `prefer_order` | 先用排在前面的来源，它失效后换走，恢复一段时间再换回来。默认 |
+| `lowest_latency` | 不分来源，有明显更快的就换 |
+| `sticky` | 不失效就不换，适合不想经常换地址的账号类网站 |
 
-- 查看每个服务正在使用的出口、实时速度和切换原因，测试常用网站能否连上、走了哪个出口。
-- 节点失效后通常十几秒内换走；换之前比较几个候选的下载快慢，不会换到延迟低但很慢的节点。
-- 调整来源的优先顺序，例如自动选择时先用 Ninja、再用机场；展开来源可以看到它的全部节点。
-- 手动切换出口：选定后固定使用，失效时自动换到可用的出口，随时可以恢复自动。
-- 指定某个网站、程序或 IP 段走哪个服务，或者直连、屏蔽，马上生效，不用重启；也可以从一条连接直接设置。
-- 在首页添加和编辑服务，例如给视频网站单独选一批节点：指定哪些网站和程序使用它，选择切换方式、灵敏度和可以使用的地区、节点。
-- 查看每条连接的程序、规则和流量并断开它，查看规则命中情况和运行日志。
-- 在「设置」里改代理端口、页面端口、国内直连、直连使用的网卡和 DNS 等，不用编辑配置文件。端口被其他程序占用时，页面会说明是哪个程序，也可以直接换一个。
+包含 Claude 域名的服务，会先确认直连所在的地区受支持，才使用直连。
 
-第一次打开 TUN 时 Windows 会请你授权，之后不再询问。打开之前要先关掉其他客户端的 TUN。授权后会在 `C:\Program Files\proxy_dispatcher` 放两个文件，并登记计划任务 `\ProxyDispatcher\core_host`，不再使用时先关闭 TUN，再运行 `bin\proxy_dispatcher.exe uninstall_tun` 删除。
+## 使用 TUN
 
-如果断电后重新开机打不开网页，启动本程序，或者双击 `scripts\restore_network.cmd`。
+- 打开之前先关掉其他代理客户端的 TUN，同一时间只能有一个。
+- 第一次打开时 Windows 会请求授权，之后不再询问。只有 mihomo 以管理员权限运行，本程序不提权。
+- 授权后会在 `C:\Program Files\proxy_dispatcher` 放两个文件，并登记计划任务 `\ProxyDispatcher\core_host`。不再使用时先关闭 TUN，再运行 `bin\proxy_dispatcher.exe uninstall_tun` 删除它们。
 
-在配置里填写 `launch`，本程序会在后台启动 Ninja 等客户端，不显示它们的窗口和图标。需要开机启动时，用任务计划程序等工具在登录后运行 `proxy_dispatcher.exe run`，并关掉这些客户端自己的开机启动。
+## 常见问题
 
-`config.yaml` 和 `data` 目录包含订阅地址等敏感信息，已被 git 忽略。
+**打不开网页了怎么办？**
+先在页面上关掉 TUN 和系统代理。页面也打不开时，双击 `scripts\restore_network.cmd`，它会关掉本程序的 TUN 并恢复 DNS。断电后重新开机打不开网页，启动一次本程序也能恢复。
+
+**怎么开机启动？**
+用任务计划程序在登录后运行 `proxy_dispatcher.exe run`。如果让本程序启动其他代理客户端，要关掉它们自己的开机启动。
+
+**主程序退出后还能上网吗？**
+正常退出会恢复系统代理并结束 mihomo。异常退出时 mihomo 继续使用最后选中的节点，只是不再自动切换，下次启动会接管它。
+
+**检测会用多少流量？**
+空闲时大约每分钟几十 KB。每次切换之前，最多 3 个候选各下载 400 KB 用来比较快慢。
+
+**手机等其他设备能用吗？**
+不能。代理端口没有密码，所以只在本机开放。
+
+## 安全与隐私
+
+- 代理端口、网页和 mihomo 的控制接口都只监听 `127.0.0.1`。
+- `config.yaml` 和 `data` 目录里有订阅地址和密钥，已被 git 忽略，不要分享给别人。
+- 日志会隐藏网址里的路径、参数和账号。
+- 不收集任何使用数据。会主动访问的只有你的订阅地址、检测用的公开网站，以及 GitHub 上的 IP 数据库。
+
+## 已知的限制
+
+项目还在早期开发阶段，配置格式可能会变。以下几项还没有充分验证：
+
+- TUN 长时间运行、休眠唤醒和切换 Wi-Fi。
+- TUN 打开时添加、删除服务和保存设置。
+- 通过订阅地址在线更新节点。目前主要用本地文件和分享链接测试。
 
 ## 开发
 
@@ -42,4 +160,10 @@ $env:MIHOMO_PATH = "C:\path\to\mihomo.exe"; go test ./...   # 同时运行需要
 node --test "internal/web/script_test/*.mjs"                 # 页面脚本的测试，需要 Node.js 22
 ```
 
-设计说明见 [docs/design.md](docs/design.md)。
+页面使用 Preact，没有编译步骤，修改脚本后重新编译 Go 程序即可。检测和切换的规则、代码结构以及各项设计的原因见 [docs/design.md](docs/design.md)。
+
+欢迎提交 issue。附上日志之前，请先确认里面没有订阅地址和节点信息。
+
+## 许可证
+
+[MIT](LICENSE)。mihomo 使用 GPL-3.0，本项目只把它作为独立的程序运行，不包含它的代码。页面里的 Preact 和 htm 分别使用 MIT 和 Apache-2.0，见 [internal/web/static/vendor](internal/web/static/vendor/README.md)。
