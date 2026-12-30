@@ -15,7 +15,7 @@ import { TrafficPanel } from "../components/traffic_panel.js";
 import { summarizeByService, useConnections } from "../lib/connections.js";
 import { indexOutlets } from "../lib/outlets.js";
 import { useData } from "../lib/polling.js";
-import { describeSchedule } from "../lib/summary.js";
+import { describeSchedule, needsSource } from "../lib/summary.js";
 
 const recentEvents = 5;
 
@@ -32,8 +32,12 @@ export function OverviewPage({ snapshot, isConnected, traffic, refresh }) {
   const close = () => open("");
   const switched = opened.dialog === "switch" && services.find(({ name }) => name === opened.service);
   const refreshServices = () => Promise.all([refresh(), refreshRules()]);
+  // 第一次使用时先要添加来源，所以放到最前面。key 让它换位置时保留正在显示的弹框
+  const isFirstUse = snapshot && needsSource(snapshot);
+  const sources = html`<${Sources} key="sources" snapshot=${snapshot} refresh=${refresh} />`;
   return html`
     <${PageHead} title="概览" summary=${describeSchedule(snapshot, isConnected)}><${CheckButton} snapshot=${snapshot} refresh=${refresh} /></${PageHead}>
+    ${isFirstUse && sources}
     <${SystemProxy} snapshot=${snapshot} isConnected=${isConnected} refresh=${refresh} />
     <${Tun} snapshot=${snapshot} isConnected=${isConnected} refresh=${refresh} />
     <div class="section_head">
@@ -47,7 +51,7 @@ export function OverviewPage({ snapshot, isConnected, traffic, refresh }) {
     </div>
     ${switched && html`<${OutletDialog} service=${switched} snapshot=${snapshot} refresh=${refresh} onClose=${close} />`}
     ${opened.dialog === "edit" && html`<${ServiceSettings} key=${opened.service} name=${opened.service} snapshot=${snapshot} refresh=${refreshServices} onClose=${close} onRename=${close} onDelete=${close} />`}
-    <${Sources} snapshot=${snapshot} refresh=${refresh} />
+    ${!isFirstUse && sources}
     <${TrafficPanel} traffic=${traffic} connectionCount=${connections?.length} />
     <div class="columns">
       <${SiteChecks} outlets=${outlets} />

@@ -123,6 +123,18 @@ func (fake *fakeBackend) DeleteSource(_ context.Context, name string) error {
 	return fake.record("delete source %s", name)
 }
 
+func (fake *fakeBackend) Program() (status.Program, error) {
+	return status.Program{Version: "v1.2.0", Autostart: status.Autostart{State: status.AutostartOff}}, fake.err
+}
+
+func (fake *fakeBackend) SetAutostart(isOn bool) error {
+	return fake.record("autostart %t", isOn)
+}
+
+func (fake *fakeBackend) Exit() {
+	_ = fake.record("exit")
+}
+
 func (fake *fakeBackend) SetSystemProxy(_ context.Context, isOn bool) error {
 	return fake.record("system proxy %t", isOn)
 }

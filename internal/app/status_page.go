@@ -33,8 +33,12 @@ func (dispatcher *Dispatcher) startWeb(ctx context.Context) (string, func()) {
 	}()
 	pageAddress := "http://" + address
 	dispatcher.logger.Info("status page", "address", pageAddress)
+	if err := web.RecordPage(dispatcher.settings.DataDir, pageAddress, dispatcher.startedAt); err != nil {
+		dispatcher.logger.Warn("starting the program again will not find this page", "error", err)
+	}
 	return pageAddress, func() {
-		if errors.Is(context.Cause(ctx), errRestartRequested) {
+		web.ForgetPage(dispatcher.settings.DataDir)
+		if cause := context.Cause(ctx); errors.Is(cause, errRestartRequested) || errors.Is(cause, errExitRequested) {
 			graceContext, cancel := context.WithTimeout(context.Background(), answerGrace)
 			defer cancel()
 			_ = server.Shutdown(graceContext)

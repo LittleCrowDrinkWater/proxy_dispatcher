@@ -22,6 +22,7 @@ type Backend interface {
 	// ServiceSettings 返回每个服务现在使用的设置
 	ServiceSettings() ([]status.ServiceSettings, error)
 	Preferences() (status.Preferences, error)
+	Program() (status.Program, error)
 
 	// SelectOutlet 让服务固定使用一个出口
 	SelectOutlet(ctx context.Context, service, outletName string) error
@@ -54,6 +55,10 @@ type Backend interface {
 	SavePreferences(ctx context.Context, values settings.Preferences) error
 	// ResetPreferences 恢复配置文件里的设置
 	ResetPreferences(ctx context.Context) error
+	// SetAutostart 打开或关闭登录时自动启动
+	SetAutostart(isOn bool) error
+	// Exit 结束程序，马上返回，不等收尾完成
+	Exit()
 	// SetSystemProxy 让系统代理指向本程序，或者恢复原来的设置
 	SetSystemProxy(ctx context.Context, isOn bool) error
 	// SetTun 打开或关闭 TUN，第一次打开时会等用户在 Windows 的提示里授权

@@ -31,8 +31,8 @@ func collectAlerts(snapshot status.Snapshot) []alert {
 	if snapshot.Tun.State == status.TunFailed {
 		alerts = append(alerts, alert{subject: "tun", text: "TUN 没有打开成功，不看系统代理的程序暂时不经过代理。"})
 	}
-	// 断网时换哪个出口都没有用，用户自己也看得出来
-	if snapshot.Phase != status.PhaseRunning || snapshot.IsOffline {
+	// 断网时换哪个出口都没有用，用户自己也看得出来。还没有添加来源时没有出口是正常的，页面上会说明要做什么
+	if snapshot.Phase != status.PhaseRunning || snapshot.IsOffline || len(snapshot.Sources) == 0 {
 		return alerts
 	}
 	for _, service := range snapshot.Services {

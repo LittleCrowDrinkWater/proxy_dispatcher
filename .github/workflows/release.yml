@@ -1,0 +1,45 @@
+name: release
+
+# 推送 v1.2.3 这样的标签之后，生成下载包并建好草稿。草稿只有仓库的维护者能看到，确认之后再手动发布
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  release:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # 版本号取自标签，需要完整的历史
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # 其他分支的任务也能写缓存，发布的程序不使用它
+          cache: false
+      - name: Build the package
+        run: ./scripts/build_release.ps1
+      - name: Create a draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          package="dist/proxy_dispatcher_${GITHUB_REF_NAME}_windows_amd64.zip"
+          if [ ! -f "$package" ]; then
+            echo "The program does not report the version $GITHUB_REF_NAME:"
+            ls dist
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" "$package" "$package.sha256" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file .github/release_notes.md --generate-notes

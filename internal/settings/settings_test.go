@@ -43,6 +43,44 @@ func TestLoadAppliesDefaultsAndResolvesPaths(test *testing.T) {
 	}
 }
 
+func TestSettingsWorkWithoutAConfigFile(test *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		test.Fatal(err)
+	}
+	directory := filepath.Dir(executable)
+	loaded, err := Default()
+	if err != nil {
+		test.Fatal(err)
+	}
+	if loaded.ConfigPath != "" || loaded.DataDir != filepath.Join(directory, "data") || loaded.Core.Path != filepath.Join(directory, "mihomo.exe") {
+		test.Errorf("the files must be next to the program: %+v", loaded)
+	}
+	if len(loaded.Services) != 1 || !loaded.Services[0].IsDefault() || loaded.Services[0].Name != "global" || loaded.Services[0].Policy != PolicyPreferOrder || len(loaded.Services[0].Outlets) != 0 {
+		test.Errorf("unexpected services: %+v", loaded.Services)
+	}
+	if path, err := BesideProgram(); err != nil || path != filepath.Join(directory, "config.yaml") {
+		test.Errorf("unexpected path %q, error %v", path, err)
+	}
+}
+
+func TestServicesAreOptional(test *testing.T) {
+	text, _, _ := strings.Cut(validSettings, "services:")
+	loaded, err := loadText(test, text)
+	if err != nil {
+		test.Fatal(err)
+	}
+	if len(loaded.Services) != 1 || !slices.Equal(loaded.Services[0].Outlets, []string{"airport", "ninja"}) {
+		test.Errorf("the default service must use every source in order: %+v", loaded.Services)
+	}
+	if !filepath.IsAbs(loaded.ConfigPath) || filepath.Base(loaded.ConfigPath) != "config.yaml" {
+		test.Errorf("unexpected settings path %q", loaded.ConfigPath)
+	}
+	if _, err := loadText(test, "services:\n  - {name: main, match: [default]}\n"); err != nil {
+		test.Errorf("outlets can be left out while there is no source: %v", err)
+	}
+}
+
 func TestStrictRouteIsOnUnlessDisabled(test *testing.T) {
 	for text, expected := range map[string]bool{validSettings: true, validSettings + "tun: {strict_route: false}\n": false} {
 		loaded, err := loadText(test, text)
@@ -97,7 +135,7 @@ func TestLoadRejectsInvalidSettings(test *testing.T) {
 	cases := map[string]struct{ original, replacement, expected string }{
 		"unknown field":         {"core:", "typo: 1\ncore:", "typo"},
 		"same ports":            {"core:", "web_port: 17900\ncore:", "web_port must be"},
-		"missing core":          {"tools/mihomo.exe", `""`, "core.path is required"},
+		"missing outlets":       {", outlets: [ninja, airport]", "", "outlets is required"},
 		"reserved source name":  {"name: airport,", "name: Direct,", "name is reserved"},
 		"hyphen in name":        {"name: ninja,", "name: my-ninja,", "letters, digits and underscores"},
 		"duplicate source":      {"name: ninja,", "name: airport,", "used more than once"},

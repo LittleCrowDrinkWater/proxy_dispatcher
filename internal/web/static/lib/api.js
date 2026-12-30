@@ -119,6 +119,14 @@ export function setSystemProxy(isOn) {
   return change("PUT", "api/system_proxy", { is_on: isOn });
 }
 
+export function setAutostart(isOn) {
+  return change("PUT", "api/autostart", { is_on: isOn });
+}
+
+export function exitProgram() {
+  return change("POST", "api/exit");
+}
+
 const tunProblems = {
   403: "没有得到管理员权限，TUN 没有打开。需要时可以再试一次。",
   409: "其他程序的虚拟网卡正开着，请先关掉它。",

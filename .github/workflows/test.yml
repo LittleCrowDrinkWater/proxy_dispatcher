@@ -1,0 +1,50 @@
+name: test
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  # 发布之前也要先通过这里的检查
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # 系统代理、TUN 和托盘图标只支持 Windows，其他系统上只检查能不能编译
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Check the format
+        shell: bash
+        run: |
+          unformatted=$(gofmt -l cmd internal)
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt on these files:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: Vet for Windows
+        run: go vet ./...
+      - name: Vet for Linux
+        env:
+          GOOS: linux
+        run: go vet ./...
+      - name: Test the scripts of the page
+        run: node --test "internal/web/script_test/*.mjs"
+      - name: Download mihomo
+        run: ./scripts/download_core.ps1 -Destination "$env:RUNNER_TEMP/core"
+      - name: Test
+        shell: bash
+        run: MIHOMO_PATH="$RUNNER_TEMP\\core\\mihomo.exe" go test -timeout 10m ./...

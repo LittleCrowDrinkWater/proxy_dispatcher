@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
 	"syscall"
 
 	"proxy_dispatcher/internal/activity"
@@ -19,12 +20,18 @@ import (
 	"proxy_dispatcher/internal/launcher"
 	"proxy_dispatcher/internal/platform"
 	"proxy_dispatcher/internal/settings"
+	"proxy_dispatcher/internal/starter"
+	"proxy_dispatcher/internal/version"
 )
 
 // logFileLimit 是程序日志的上限，写满后换新文件。平时每天几十 KB，两份够看一个多月。
 const logFileLimit = 2 << 20
 
-const usage = "usage: proxy_dispatcher <run|check> [-config config.yaml]\n       proxy_dispatcher uninstall_tun"
+const noConfigFlag = "-no_config"
+
+const usage = `usage: proxy_dispatcher [start] [-config config.yaml] [-quiet]
+       proxy_dispatcher <run|check> [-config config.yaml | -no_config]
+       proxy_dispatcher <version|uninstall_tun>`
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -42,15 +49,20 @@ func execute(ctx context.Context, arguments []string) error {
 	if elevation.IsSubcommand(arguments) {
 		return elevation.RunSubcommand(arguments)
 	}
-	if len(arguments) == 0 || (arguments[0] != "run" && arguments[0] != "check") {
+	if len(arguments) == 0 {
+		return start(ctx, nil)
+	}
+	switch arguments[0] {
+	case starter.Subcommand:
+		return start(ctx, arguments[1:])
+	case "version":
+		fmt.Println(version.Current())
+		return nil
+	case "run", "check":
+	default:
 		return errors.New(usage)
 	}
-	flags := flag.NewFlagSet(arguments[0], flag.ContinueOnError)
-	configPath := flags.String("config", "config.yaml", "path of the settings file")
-	if err := flags.Parse(arguments[1:]); err != nil {
-		return err
-	}
-	loaded, err := settings.Load(*configPath)
+	loaded, err := loadSettings(arguments[0], arguments[1:])
 	if err != nil {
 		return err
 	}
@@ -67,6 +79,19 @@ func execute(ctx context.Context, arguments []string) error {
 	}
 	fmt.Println("settings are valid")
 	return nil
+}
+
+func loadSettings(subcommand string, arguments []string) (*settings.Settings, error) {
+	flags := flag.NewFlagSet(subcommand, flag.ContinueOnError)
+	configPath := flags.String("config", "config.yaml", "path of the settings file")
+	hasNoConfig := flags.Bool(strings.TrimPrefix(noConfigFlag, "-"), false, "use the built-in settings and keep the data next to the program")
+	if err := flags.Parse(arguments); err != nil {
+		return nil, err
+	}
+	if *hasNoConfig {
+		return settings.Default()
+	}
+	return settings.Load(*configPath)
 }
 
 // newLogger 把日志同时写到控制台和数据目录，后台运行时没有人能看到控制台。

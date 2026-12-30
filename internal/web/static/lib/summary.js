@@ -8,6 +8,7 @@ export function describeOverall(snapshot, isConnected, isRestarting = false) {
   if (!snapshot || snapshot.phase === "starting") return { tone: "idle", text: "正在启动" };
   if (snapshot.phase === "checking") return { tone: "idle", text: "正在首次检测" };
   if (snapshot.is_offline) return { tone: "critical", text: "网络断开" };
+  if (needsSource(snapshot)) return { tone: "warning", text: "还没有来源" };
   if (rejectedServices(snapshot).length > 0) return { tone: "critical", text: "有服务没有可用出口" };
   const outlets = indexOutlets(snapshot);
   const verdicts = (snapshot.services ?? []).map((service) => outlets.get(service.current)?.verdict);
@@ -76,14 +77,23 @@ export function collectNotices(snapshot, isConnected, isRestarting = false) {
     notices.push(["warning", `页面端口 ${page.port} ${page.program ? `正被 ${page.program} 占用` : "用不了"}，这次临时换了一个，下次启动时地址还会变。建议在「设置」里换一个固定的端口。`]);
   }
   if (snapshot.is_offline) notices.push(["critical", "直连和已检测的出口都连不上，按断网处理：保持现有出口，恢复后继续检测。"]);
-  for (const service of rejectedServices(snapshot)) {
-    notices.push(["critical", `${service.name} 没有可用的出口，请求正在被拒绝，没有改为直连。找到可用的出口后会自动恢复。`]);
+  if (needsSource(snapshot)) {
+    notices.push(["warning", "还没有来源，经过代理的请求会被拒绝。先在概览页添加一个，再打开系统代理或 TUN。"]);
+  } else {
+    for (const service of rejectedServices(snapshot)) {
+      notices.push(["critical", `${service.name} 没有可用的出口，请求正在被拒绝，没有改为直连。找到可用的出口后会自动恢复。`]);
+    }
   }
   const active = snapshot.active_tun_sources ?? [];
   if (active.length > 0) {
     notices.push(["warning", `${active.join("、")} 的虚拟网卡（TUN）开着，直连流量也会经过它。检测仍然进行，但会更慢，流量也更多。`]);
   }
   return notices;
+}
+
+// 第一次使用时没有来源是正常的，要说的是下一步做什么，而不是哪里坏了
+export function needsSource(snapshot) {
+  return (snapshot.sources ?? []).length === 0 && rejectedServices(snapshot).length > 0;
 }
 
 function rejectedServices(snapshot) {

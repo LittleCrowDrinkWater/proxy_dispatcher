@@ -26,51 +26,16 @@
 - **在页面上管理来源**：粘贴订阅地址就能添加，不用重启；机场提供剩余流量和到期时间时一起显示。
 - **需要你处理时才通知**：服务一直没有可用的节点、TUN 打不开或代理端口被占用时，弹出 Windows 通知，平时的切换不打扰。
 - **手动测网速**：在节点上点一下，下载约 5 MB 得出速度。
-
-## 系统要求
-
-| 项目 | 要求 |
-|---|---|
-| 系统 | Windows 10 或 11。其他系统能编译，但没有测试过，系统代理、TUN 和托盘图标都不支持 |
-| [mihomo](https://github.com/MetaCubeX/mihomo/releases) | 需要自己下载，用 v1.19.35 测试过 |
-| [Go](https://go.dev/dl/) | 1.27 或更新，只在编译时需要 |
+- **开机启动**：在「设置」页打开，登录 Windows 后在后台运行，不会打开页面。
 
 ## 快速开始
 
-1. 下载源码并编译：
+需要 64 位的 Windows 10 或 11。
 
-   ```powershell
-   git clone https://github.com/LittleCrowDrinkWater/proxy_dispatcher.git
-   cd proxy_dispatcher
-   go build -o bin/ ./cmd/proxy_dispatcher
-   Copy-Item config.example.yaml config.yaml
-   ```
-
-2. 编辑 `config.yaml`，至少填写 mihomo 的位置和一个来源：
-
-   ```yaml
-   core:
-     path: C:\path\to\mihomo.exe
-
-   sources:
-     - name: airport
-       type: subscription
-       url: https://example.com/subscription
-
-   services:
-     - name: global
-       match: [default]
-       outlets: [airport]
-   ```
-
-3. 检查配置，然后启动：
-
-   ```powershell
-   bin\proxy_dispatcher.exe check
-   bin\proxy_dispatcher.exe run     # 按 Ctrl+C 结束
-   ```
-
-4. 点击任务栏右边的图标，或者打开 <http://127.0.0.1:17901>，再选一种入口：
+1. 在 [Releases](https://github.com/LittleCrowDrinkWater/proxy_dispatcher/releases) 下载 `proxy_dispatcher_…_windows_amd64.zip`，解压到一个固定的文件夹。不要放在 `C:\Program Files` 里，那里不能保存设置。[mihomo](https://github.com/MetaCubeX/mihomo) 已经包含在里面。
+2. 双击 `proxy_dispatcher.exe`。它在后台启动，然后用浏览器打开本机的页面 <http://127.0.0.1:17901>。
+3. 点「添加第一个来源」，粘贴订阅地址、分享链接，或者填其他代理客户端的端口。
+4. 选一种入口：
 
    | 入口 | 适合 | 怎么用 |
    |---|---|---|
@@ -78,13 +43,50 @@
    | TUN | 命令行程序、游戏等不看系统代理的程序 | 在概览页打开开关，第一次需要授权 |
    | 本机端口 | 只让个别程序使用代理 | 把程序的代理设为 `127.0.0.1:17900` |
 
-## 配置
+以后要打开页面，点击任务栏右边的图标，或者再双击一次程序。开机启动和退出在「设置」页里。
 
-全部配置项和说明见 [config.example.yaml](config.example.yaml)。在页面上改过的优先于配置文件，可以恢复成配置文件里的。
+> 第一次打开时，Windows 可能提示「已保护你的电脑」，因为程序没有购买代码签名证书。点「更多信息」，再点「仍要运行」。想先确认文件没有被改动，可以运行 `Get-FileHash <文件名>`，和下载页面上 `.sha256` 文件里的值对照。
+
+## 更新和卸载
+
+**更新**：在「设置」页退出程序，解压新的下载包，覆盖原来的文件，再双击启动。来源、规则和设置都在 `data` 文件夹里，会保留下来。包里的 mihomo 换了版本时，下次打开 TUN 要重新授权一次。
+
+**卸载**：在「设置」页关掉开机启动，用过 TUN 的先关掉它，退出程序，再在解压的文件夹里运行 `.\proxy_dispatcher.exe uninstall_tun`，最后删除文件夹。
+
+## 自己编译
+
+需要 [Go](https://go.dev/dl/) 1.27 或更新的版本。
+
+```powershell
+git clone https://github.com/LittleCrowDrinkWater/proxy_dispatcher.git
+cd proxy_dispatcher
+go build -o bin/ ./cmd/proxy_dispatcher
+powershell -ExecutionPolicy Bypass -File scripts\download_core.ps1 -Destination bin   # 下载测试过的 mihomo 并核对校验值
+bin\proxy_dispatcher.exe
+```
+
+运行 `powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1`，可以在 `dist` 里生成完整的下载包。其他系统能编译，但没有测试过，系统代理、TUN 和托盘图标都不支持。
+
+## 配置文件
+
+不写配置文件也能使用，大部分设置都可以在页面上改。以下情况才需要：
+
+- 按节点使用 Ninja，或者让本程序在后台启动其他代理客户端；
+- 想把配置集中写在一个文件里，方便备份。
+
+把 [config.example.yaml](config.example.yaml) 复制成 `config.yaml`，放在 `proxy_dispatcher.exe` 旁边，改好之后重新启动。全部配置项和说明都在那个文件里。在页面上改过的优先于配置文件，可以恢复成配置文件里的。
+
+| 命令 | 作用 |
+|---|---|
+| `proxy_dispatcher.exe` | 在后台启动并打开页面，已经在运行就只打开页面 |
+| `proxy_dispatcher.exe check` | 检查当前文件夹里的 `config.yaml` |
+| `proxy_dispatcher.exe run` | 在当前窗口里运行，适合交给其他工具管理，按 Ctrl+C 结束 |
+
+`check` 和 `run` 可以用 `-config` 指定其他位置的配置文件。
 
 ### 来源
 
-最简单的办法是在概览页点「添加来源」，粘贴订阅地址、分享链接，或者填其他代理客户端的端口。也可以写在配置文件里，两边的来源一起使用：
+除了在概览页点「添加来源」，也可以写在配置文件里，两边的来源一起使用：
 
 | 类型 | 写法 | 说明 |
 |---|---|---|
@@ -123,7 +125,7 @@ services:
 
 - 打开之前先关掉其他代理客户端的 TUN，同一时间只能有一个。
 - 第一次打开时 Windows 会请求授权，之后不再询问。只有 mihomo 以管理员权限运行，本程序不提权。
-- 授权后会在 `C:\Program Files\proxy_dispatcher` 放两个文件，并登记计划任务 `\ProxyDispatcher\core_host`。不再使用时先关闭 TUN，再运行 `bin\proxy_dispatcher.exe uninstall_tun` 删除它们。
+- 授权后会在 `C:\Program Files\proxy_dispatcher` 放两个文件，并登记计划任务 `\ProxyDispatcher\core_host`。不再使用时先关闭 TUN，再运行 `proxy_dispatcher.exe uninstall_tun` 删除它们。
 
 ## 常见问题
 
@@ -131,7 +133,7 @@ services:
 先在页面上关掉 TUN 和系统代理。页面也打不开时，双击 `scripts\restore_network.cmd`，它会关掉本程序的 TUN 并恢复 DNS。断电后重新开机打不开网页，启动一次本程序也能恢复。
 
 **怎么开机启动？**
-用任务计划程序在登录后运行 `proxy_dispatcher.exe run`。如果让本程序启动其他代理客户端，要关掉它们自己的开机启动。
+在「设置」页打开「开机启动」。登录时可能会闪过一个黑色窗口，属于正常现象。移动或者删除程序的文件夹之前先关掉它，移动之后再重新打开。如果让本程序启动其他代理客户端，要关掉它们自己的开机启动。
 
 **主程序退出后还能上网吗？**
 正常退出会恢复系统代理并结束 mihomo。异常退出时 mihomo 继续使用最后选中的节点，只是不再自动切换，下次启动会接管它。
@@ -154,7 +156,7 @@ services:
 
 ## 已知的限制
 
-项目还在早期开发阶段，配置格式可能会变。以下几项还没有充分验证：
+项目还在早期开发阶段，配置格式可能会变。下载包只有 64 位 x86 的版本，没有在 ARM 电脑上试过。以下几项还没有充分验证：
 
 - TUN 长时间运行、休眠唤醒和切换 Wi-Fi。
 - TUN 打开时添加、删除服务和来源，以及保存设置。
@@ -164,9 +166,11 @@ services:
 
 ```powershell
 go test ./...
-$env:MIHOMO_PATH = "C:\path\to\mihomo.exe"; go test ./...   # 同时运行需要 mihomo 的集成测试
-node --test "internal/web/script_test/*.mjs"                 # 页面脚本的测试，需要 Node.js 22
+$env:MIHOMO_PATH = "$PWD\bin\mihomo.exe"; go test ./...   # 同时运行需要 mihomo 的集成测试，要用绝对路径
+node --test "internal/web/script_test/*.mjs"              # 页面脚本的测试，需要 Node.js 22
 ```
+
+推送到 GitHub 和提交合并请求时，会自动在 Windows 上运行以上全部测试。推送 `v1.2.3` 这样的标签，会在测试通过后生成下载包，并建好一份发布草稿，由维护者确认后发布。
 
 页面使用 Preact，没有编译步骤，修改脚本后重新编译 Go 程序即可。检测和切换的规则、代码结构以及各项设计的原因见 [docs/design.md](docs/design.md)。
 
@@ -174,4 +178,4 @@ node --test "internal/web/script_test/*.mjs"                 # 页面脚本的�
 
 ## 许可证
 
-[MIT](LICENSE)。mihomo 使用 GPL-3.0，本项目只把它作为独立的程序运行，不包含它的代码。页面里的 Preact 和 htm 分别使用 MIT 和 Apache-2.0，见 [internal/web/static/vendor](internal/web/static/vendor/README.md)。
+[MIT](LICENSE)。mihomo 使用 GPL-3.0，本项目只把它作为独立的程序运行，不使用它的代码；下载包里附带的是它没有修改过的官方版本，许可证和源码地址在 `licenses` 文件夹里。页面里的 Preact 和 htm 分别使用 MIT 和 Apache-2.0，见 [internal/web/static/vendor](internal/web/static/vendor/README.md)。

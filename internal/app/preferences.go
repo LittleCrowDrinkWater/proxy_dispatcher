@@ -18,7 +18,7 @@ const (
 	// 第一次打开国内直连时要下载 IP 数据库，所以比平时长
 	rehearsalTimeout = geoDatabaseTimeout + configCheckTimeout
 	portRetryDelay   = 2 * time.Second
-	// 浏览器收到保存成功的应答之后才能关闭页面服务
+	// 浏览器收到操作成功的应答之后才能关闭页面服务
 	answerGrace = time.Second
 )
 
@@ -52,7 +52,8 @@ func RunWithRestarts(ctx context.Context, create func() *Dispatcher) error {
 }
 
 func (dispatcher *Dispatcher) Preferences() (status.Preferences, error) {
-	described := status.Preferences{Values: dispatcher.settings.Preferences(), Configured: dispatcher.preferences.configured.Preferences()}
+	configured := dispatcher.preferences.configured
+	described := status.Preferences{Values: dispatcher.settings.Preferences(), Configured: configured.Preferences(), HasFile: configured.ConfigPath != ""}
 	if failure := dispatcher.preferences.failure; failure != nil {
 		described.Failure = failure.Error()
 	}

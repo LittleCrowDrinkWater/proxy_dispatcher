@@ -22,14 +22,16 @@ func subjectsOf(alerts []alert) []string {
 
 func TestOnlyProblemsTheUserMustSolveAreReported(test *testing.T) {
 	rejected := []status.Service{{Name: "claude", Current: "a"}, {Name: "global"}}
+	sources := []status.Source{{Name: "airport"}}
 	cases := map[string]struct {
 		snapshot status.Snapshot
 		expected []string
 	}{
-		"nothing wrong":       {status.Snapshot{Phase: status.PhaseRunning, Services: rejected[:1]}, nil},
-		"service without one": {status.Snapshot{Phase: status.PhaseRunning, Services: rejected}, []string{"service global"}},
-		"still starting":      {status.Snapshot{Phase: status.PhaseChecking, Services: rejected}, nil},
-		"offline":             {status.Snapshot{Phase: status.PhaseRunning, IsOffline: true, Services: rejected}, nil},
+		"nothing wrong":       {status.Snapshot{Phase: status.PhaseRunning, Sources: sources, Services: rejected[:1]}, nil},
+		"service without one": {status.Snapshot{Phase: status.PhaseRunning, Sources: sources, Services: rejected}, []string{"service global"}},
+		"no source yet":       {status.Snapshot{Phase: status.PhaseRunning, Services: rejected}, nil},
+		"still starting":      {status.Snapshot{Phase: status.PhaseChecking, Sources: sources, Services: rejected}, nil},
+		"offline":             {status.Snapshot{Phase: status.PhaseRunning, IsOffline: true, Sources: sources, Services: rejected}, nil},
 		"tun waits":           {status.Snapshot{Phase: status.PhaseRunning, Tun: status.Tun{State: status.TunWaiting}}, nil},
 		"tun failed":          {status.Snapshot{Phase: status.PhaseRunning, IsOffline: true, Tun: status.Tun{State: status.TunFailed}}, []string{"tun"}},
 		"port is taken":       {status.Snapshot{Phase: status.PhaseStarting, ListenPortConflict: &status.PortConflict{Port: 17900, Program: "a.exe"}}, []string{"listen_port"}},
@@ -81,7 +83,7 @@ func TestTheUserIsNotifiedWhenNoOutletWorks(test *testing.T) {
 	// 在外面创建：它带有监听端口的测试服务器，会让模拟的时间停住
 	dispatcher := newTestDispatcher(test, &settings.Settings{DataDir: test.TempDir()})
 	synctest.Test(test, func(test *testing.T) {
-		dispatcher.published.Store(&status.Snapshot{Phase: status.PhaseRunning, Services: []status.Service{{Name: "global"}, {Name: "video"}}})
+		dispatcher.published.Store(&status.Snapshot{Phase: status.PhaseRunning, Sources: []status.Source{{Name: "airport"}}, Services: []status.Service{{Name: "global"}, {Name: "video"}}})
 		ctx, stop := context.WithCancel(test.Context())
 		var texts []string
 		finished := make(chan struct{})

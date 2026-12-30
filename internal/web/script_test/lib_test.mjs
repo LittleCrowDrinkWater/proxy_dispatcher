@@ -6,6 +6,7 @@ import { bytes } from "../static/lib/format.js";
 import { describeEvent, describeOutlet, describeRule } from "../static/lib/labels.js";
 import { canSetRule, decodeTarget, describeTraffic, encodeTarget, rulesOf, sortRules, suggestRules, targetOptions } from "../static/lib/page_rules.js";
 import { changedFields, explainFailure, formOf, preferenceProblems, readForm } from "../static/lib/preferences.js";
+import { describeAutostart, describeVersion } from "../static/lib/program.js";
 import { countryTitle } from "../static/lib/regions.js";
 import { changeOf, countUses, groupByRegion, nodeUse, renameProblem, serviceProblems, useOf, withNode, withRegion, withWholeSource } from "../static/lib/service_scope.js";
 import { describeSpeed } from "../static/lib/outlets.js";
@@ -45,7 +46,8 @@ test("speeds come from the traffic since the last reading", () => {
 
 test("the overall state names the most serious problem", () => {
   const outlets = [{ name: "ninja", verdict: "healthy" }, { name: "airport/a", verdict: "not_proxied" }];
-  const snapshot = (changes) => ({ phase: "running", outlets, services: [{ name: "global", current: "ninja" }], ...changes });
+  const sources = [{ name: "ninja" }, { name: "airport" }];
+  const snapshot = (changes) => ({ phase: "running", outlets, sources, services: [{ name: "global", current: "ninja" }], ...changes });
   assert.equal(describeOverall(snapshot({}), true).tone, "good");
   assert.equal(describeOverall(snapshot({}), false).text, "程序没有运行");
   assert.equal(describeOverall(snapshot({ services: [{ name: "global", current: "airport/a" }] }), true).tone, "warning");
@@ -56,10 +58,29 @@ test("the overall state names the most serious problem", () => {
 });
 
 test("rejected services and active virtual adapters are announced", () => {
-  const snapshot = { phase: "running", services: [{ name: "global", current: "" }], active_tun_sources: ["ninja"] };
+  const snapshot = { phase: "running", sources: [{ name: "ninja" }], services: [{ name: "global", current: "" }], active_tun_sources: ["ninja"] };
   assert.deepEqual(collectNotices(snapshot, true).map(([tone]) => tone), ["critical", "warning"]);
   assert.equal(collectNotices({ phase: "running", services: null, active_tun_sources: null }, true).length, 0);
   assert.equal(collectNotices(null, false).length, 1);
+});
+
+test("the first start asks for a source instead of reporting a failure", () => {
+  const snapshot = { phase: "running", sources: [], services: [{ name: "global", current: "" }, { name: "claude", current: "" }] };
+  assert.deepEqual(describeOverall(snapshot, true), { tone: "warning", text: "还没有来源" });
+  const notices = collectNotices(snapshot, true);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0][1], /概览页添加/);
+  const direct = { ...snapshot, outlets: [{ name: "direct", verdict: "healthy" }], services: [{ name: "global", current: "direct" }] };
+  assert.equal(describeOverall(direct, true).tone, "good", "a service that only uses the direct route needs no source");
+  assert.equal(collectNotices(direct, true).length, 0);
+});
+
+test("the program explains its version and where the autostart points to", () => {
+  assert.equal(describeVersion("v1.2.0"), "v1.2.0");
+  assert.equal(describeVersion("dev-fedcba9"), "自行编译，提交 fedcba9");
+  assert.equal(describeVersion("dev"), "自行编译");
+  assert.match(describeAutostart({ state: "other", program: "C:\\old\\proxy_dispatcher.exe" }), /C:\\old\\proxy_dispatcher\.exe/);
+  for (const state of ["on", "off"]) assert.match(describeAutostart({ state, program: "" }), /任务管理器/);
 });
 
 test("port conflicts say which program to close", () => {

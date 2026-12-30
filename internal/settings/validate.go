@@ -32,9 +32,6 @@ func (settings *Settings) Validate() error {
 	if settings.ProbeSlots < 1 || settings.ProbeSlots > 32 {
 		problems = append(problems, errors.New("probe_slots must be between 1 and 32"))
 	}
-	if settings.Core.Path == "" {
-		problems = append(problems, errors.New("core.path is required"))
-	}
 	problems = append(problems, settings.validateSources()...)
 	problems = append(problems, settings.validateServices()...)
 	return errors.Join(problems...)
@@ -193,7 +190,8 @@ func (settings *Settings) validateServices() []error {
 }
 
 func (settings *Settings) validateOutlets(service ServiceSettings) error {
-	if len(service.Outlets) == 0 {
+	// 来源可以全部在页面上添加，这时配置里没有可写的出口
+	if len(service.Outlets) == 0 && len(settings.Sources) > 0 {
 		return errors.New("outlets is required")
 	}
 	selectors, err := service.Selectors()

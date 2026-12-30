@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"proxy_dispatcher/internal/activity"
+	"proxy_dispatcher/internal/autostart"
 	"proxy_dispatcher/internal/elevation"
 	"proxy_dispatcher/internal/mihomo"
 	"proxy_dispatcher/internal/monitor"
@@ -28,6 +29,7 @@ import (
 	"proxy_dispatcher/internal/source"
 	"proxy_dispatcher/internal/status"
 	"proxy_dispatcher/internal/systemproxy"
+	"proxy_dispatcher/internal/web"
 )
 
 const (
@@ -76,6 +78,7 @@ type Dispatcher struct {
 	services    *serviceStore
 	pageRules   *pageRuleStore
 	systemProxy *systemproxy.Switch
+	autostart   autostartEntry
 	tun         *tunSwitch
 	// coreChange 保证切换 TUN 和修改设置不会同时进行，它们都要重新启动内核
 	coreChange  sync.Mutex
@@ -134,6 +137,7 @@ func newDispatcher(configured *settings.Settings, logger *slog.Logger) *Dispatch
 		screenURL:      screenURL,
 		timing:         monitor.DefaultTiming(),
 		systemProxy:    systemproxy.New(localAddress(configured.ListenPort), filepath.Join(configured.DataDir, "system_proxy.json")),
+		autostart:      autostart.New(),
 		tun:            newTunSwitch(filepath.Join(configured.DataDir, "tun.json")),
 		host:           installation,
 		findAdapter:    platform.FindDefaultAdapter,
@@ -177,6 +181,7 @@ func (dispatcher *Dispatcher) run(ctx context.Context) error {
 		return fmt.Errorf("another instance is using %s: %w", dispatcher.settings.DataDir, err)
 	}
 	defer lock.Close()
+	web.ForgetPage(dispatcher.settings.DataDir)
 	// 最后才移除图标：关机时任务栏可能不再应答，不能耽误其他收尾工作
 	hideTrayIcon := func() {}
 	defer func() { hideTrayIcon() }()
@@ -233,6 +238,10 @@ func (dispatcher *Dispatcher) prepare(ctx context.Context) error {
 		return fmt.Errorf("create data directory: %w", err)
 	}
 	configured := dispatcher.settings
+	// 先检查它：缺少它时别的准备都没有意义，而下载 IP 数据库可能要等很久
+	if _, err := os.Stat(configured.Core.Path); err != nil {
+		return fmt.Errorf("mihomo is missing, put it next to this program or set core.path: %w", err)
+	}
 	input := mihomo.ConfigInput{
 		ListenPort:    configured.ListenPort,
 		InterfaceName: configured.InterfaceName,

@@ -37,12 +37,15 @@ export function Sources({ snapshot, refresh }) {
         <h2 id="sources_title">来源</h2>
         <div class="head_actions">
           ${snapshot.is_source_order_custom && html`<button type="button" class="button button_quiet" disabled=${isBusy} onClick=${() => apply([])}>恢复配置里的顺序</button>`}
-          <button type="button" class="button" aria-haspopup="dialog" onClick=${() => setOpened({ dialog: "new", source: "" })}>添加来源</button>
+          ${names.length > 0 && html`<button type="button" class="button" aria-haspopup="dialog" onClick=${() => setOpened({ dialog: "new", source: "" })}>添加来源</button>`}
         </div>
       </div>
       ${names.length > 1 && html`<p class="muted" role="status">${describeOrder(snapshot)}</p>`}
       ${problem && html`<p role="alert">${problem}</p>`}
-      <ol class=${`sources ${hasButtons ? "sources_managed" : ""}`}>
+      ${names.length === 0 && html`
+        <p>还没有来源。粘贴机场的订阅地址或节点链接，或者填电脑上其他代理软件的端口，添加之后代理才能使用。</p>
+        <div class="card_actions"><button type="button" class="button button_main" aria-haspopup="dialog" onClick=${() => setOpened({ dialog: "new", source: "" })}>添加第一个来源</button></div>`}
+      ${names.length > 0 && html`<ol class=${`sources ${hasButtons ? "sources_managed" : ""}`}>
         ${sources.map((source, index) => html`
           <li key=${source.name}>
             <${SourceDetails} source=${source} outlets=${bySource.get(source.name) ?? []} users=${users} speeds=${snapshot.speeds} refresh=${refresh} />
@@ -54,7 +57,7 @@ export function Sources({ snapshot, refresh }) {
                 <button type="button" class="button button_icon" title="降低优先级" aria-label=${`降低 ${source.name} 的优先级`} disabled=${isBusy || index === names.length - 1} onClick=${() => apply(moved(names, source.name, 1))}><${Icon} name="download" /></button>`}
             </div>
           </li>`)}
-      </ol>
+      </ol>`}
       ${opened.dialog === "new" && html`<${NewSource} snapshot=${snapshot} refresh=${refresh} onClose=${close} />`}
       ${edited && html`<${SourceSettings} key=${edited.name} source=${edited} refresh=${refresh} onClose=${close} />`}
     </section>`;

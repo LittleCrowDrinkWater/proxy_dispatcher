@@ -1,5 +1,6 @@
 import { html, useState } from "../vendor/htm_preact.js";
 import { PageHead } from "../components/page_head.js";
+import { Program } from "../components/program.js";
 import { Setting } from "../components/setting.js";
 import { Mark } from "../components/state_mark.js";
 import { resetPreferences, savePreferences } from "../lib/api.js";
@@ -23,13 +24,13 @@ export function SettingsPage({ parameter, isRestarting, onRestart }) {
   const [isSaving, setIsSaving] = useState(false);
   if (!data) return html`<${PageHead} title="设置" summary="正在读取。" />`;
 
-  const { values, configured, adapters, failure } = data;
+  const { values, configured, has_file: hasFile, adapters, failure } = data;
   const form = { ...formOf(values), ...draft };
   const wanted = readForm(form);
   const isChanged = changedFields(wanted, values).length > 0;
   const customized = changedFields(values, configured);
   const isBusy = isSaving || isRestarting;
-  const original = (name) => (customized.includes(name) ? (originals[name] ?? String)(configured[name]) : undefined);
+  const original = (name) => (customized.includes(name) ? `${hasFile ? "config.yaml 里" : "默认"}是「${(originals[name] ?? String)(configured[name])}」` : undefined);
 
   const apply = async (action, webPort) => {
     setIsSaving(true);
@@ -57,9 +58,10 @@ export function SettingsPage({ parameter, isRestarting, onRestart }) {
   const adapterOptions = [...new Set([...adapters, form.interface_name].filter(Boolean))];
 
   return html`
-    <${PageHead} title="设置" summary="在这里改过的优先于 config.yaml，没改过的继续跟随它。" />
+    <${PageHead} title="设置" summary=${hasFile ? "在这里改过的优先于 config.yaml，没改过的继续跟随它。" : "改过的设置在更新程序之后仍然保留。"} />
     ${parameter === "moved" && html`<p class="notice" role="status"><${Mark} tone="good" />页面已经换到这个地址，收藏过的网址要跟着改。</p>`}
     ${failure && html`<p class="notice" role="alert"><${Mark} tone="warning" />保存过的设置没有使用。${explainFailure(failure)}</p>`}
+    <${Program} isRestarting=${isRestarting} />
     <form class="settings" onSubmit=${save}>
       <section class="card" aria-labelledby="ports_title">
         <h2 id="ports_title">端口</h2>
@@ -85,7 +87,7 @@ export function SettingsPage({ parameter, isRestarting, onRestart }) {
       <div class="settings_actions">
         <button type="submit" class="button button_main" disabled=${isBusy || !isChanged}>${isSaving ? "正在检查…" : "保存并重启代理"}</button>
         ${isChanged && html`<button type="button" class="button button_quiet" disabled=${isBusy} onClick=${() => { setDraft({}); setProblem(""); }}>放弃改动</button>`}
-        ${customized.length > 0 && html`<button type="button" class="button" disabled=${isBusy} onClick=${() => apply(resetPreferences, configured.web_port)}>全部恢复成 config.yaml 里的</button>`}
+        ${customized.length > 0 && html`<button type="button" class="button" disabled=${isBusy} onClick=${() => apply(resetPreferences, configured.web_port)}>全部恢复成${hasFile ? " config.yaml 里的" : "默认值"}</button>`}
         <span class="muted">重启时网络会中断几秒，现有的连接会断开。</span>
         ${problem && html`<p role="alert">${problem}</p>`}
       </div>

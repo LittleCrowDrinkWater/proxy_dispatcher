@@ -71,6 +71,10 @@ func addReadingRoutes(routes *http.ServeMux, backend Backend) {
 		preferences, err := backend.Preferences()
 		answerWith(writer, preferences, err)
 	})
+	routes.HandleFunc("GET /api/program", func(writer http.ResponseWriter, _ *http.Request) {
+		program, err := backend.Program()
+		answerWith(writer, program, err)
+	})
 }
 
 // addChangingRoutes 登记会产生影响的操作，它们都不能使用 GET：跨站检查不拦 GET 请求。
@@ -85,6 +89,18 @@ func addChangingRoutes(routes *http.ServeMux, backend Backend) {
 	})
 	routes.HandleFunc("DELETE /api/services/{service}/outlet", func(writer http.ResponseWriter, request *http.Request) {
 		answer(writer, backend.ReleaseOutlet(request.Context(), request.PathValue("service")))
+	})
+	routes.HandleFunc("PUT /api/autostart", func(writer http.ResponseWriter, request *http.Request) {
+		var body struct {
+			IsOn bool `json:"is_on"`
+		}
+		if decode(writer, request, &body) {
+			answer(writer, backend.SetAutostart(body.IsOn))
+		}
+	})
+	routes.HandleFunc("POST /api/exit", func(writer http.ResponseWriter, _ *http.Request) {
+		backend.Exit()
+		answer(writer, nil)
 	})
 	routes.HandleFunc("POST /api/speed", func(writer http.ResponseWriter, request *http.Request) {
 		var body struct {

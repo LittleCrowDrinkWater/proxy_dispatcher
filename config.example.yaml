@@ -1,3 +1,6 @@
+# 没有配置文件也能使用。需要时把这个文件复制成 config.yaml，放在 proxy_dispatcher.exe 旁边。
+# 这里的每一项都可以不写：没有 sources 时在页面上添加，没有 services 时所有国外网站共用一个 global 服务。
+#
 # listen_port、web_port、tray_icon、interface_name、direct_dns、china_direct 和 strict_route 也可以在页面的「设置」里改，改过的以页面为准
 
 # 本机代理入口，HTTP 和 SOCKS5 共用，只监听 127.0.0.1。默认 17900，避开常见客户端的端口
@@ -20,7 +23,8 @@ interface_name: ""
 # 普通 DNS 查询可能被它拦截，需要改填 https://223.5.5.5/dns-query 这类地址
 direct_dns: []
 
-# 中国大陆的 IP 是否直连，默认开启。首次运行会下载约 9 MB 的 IP 数据库，下载失败时本次运行不启用
+# 中国大陆的 IP 是否直连，默认开启。需要约 9 MB 的 IP 数据库，下载包里已经附带；
+# 没有时在首次运行时下载，下载失败时本次运行不启用
 china_direct: true
 
 # 检测槽位数量，即同时检测多少个出口，默认 6。手动测网速另外占用一个，不算在内
@@ -32,8 +36,8 @@ tun:
   strict_route: true
 
 core:
-  # mihomo 可执行文件的位置，必填
-  path: C:\path\to\mihomo.exe
+  # mihomo 可执行文件的位置，默认是 proxy_dispatcher.exe 旁边的 mihomo.exe
+  # path: C:\path\to\mihomo.exe
 
 # 除了 client: ninja，其他来源也可以在状态页面上添加，保存在 data/sources.json，和这里的一起使用。
 # 名称相同时以这里的为准

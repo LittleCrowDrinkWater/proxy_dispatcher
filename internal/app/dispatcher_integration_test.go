@@ -96,6 +96,7 @@ func newTestDispatcher(test *testing.T, configured *settings.Settings) *Dispatch
 	dispatcher.screenURL = "http://screen.test/"
 	// 测试不能改动正在使用的系统代理
 	dispatcher.systemProxy = newTestSystemProxy(&memoryAccess{}, dispatcher.settings)
+	dispatcher.autostart = &memoryAutostart{}
 	// 测试不能请求授权，也不能受这台电脑上其他程序的 TUN 影响
 	dispatcher.host = &simulatedHost{configured: configured}
 	dispatcher.findAdapter = func() (platform.DefaultAdapter, error) { return platform.DefaultAdapter{Name: "WLAN"}, nil }
@@ -103,7 +104,7 @@ func newTestDispatcher(test *testing.T, configured *settings.Settings) *Dispatch
 	dispatcher.tunResumeDelay = 0
 	dispatcher.timing = monitor.Timing{
 		Interval: 300 * time.Millisecond, RecheckDelay: 50 * time.Millisecond, RetryDelay: 100 * time.Millisecond, OfflineDelay: 100 * time.Millisecond,
-		SampleInterval: time.Second, ScreenInterval: time.Minute, ScreenTimeout: 1500 * time.Millisecond, SearchInterval: 500 * time.Millisecond,
+		SampleInterval: time.Second, ScreenInterval: time.Minute, ScreenTimeout: 3 * time.Second, SearchInterval: 500 * time.Millisecond,
 	}
 	return dispatcher
 }
