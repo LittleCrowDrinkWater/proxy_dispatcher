@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,16 +28,24 @@ func send(test *testing.T, backend Backend, request *http.Request) *httptest.Res
 }
 
 func TestReading(test *testing.T) {
+	// 模拟注册表里的类型被其他软件改错的电脑
+	for _, extension := range []string{".js", ".css", ".svg", ".html"} {
+		if err := mime.AddExtensionType(extension, "text/plain"); err != nil {
+			test.Fatal(err)
+		}
+	}
 	cases := map[string]struct {
 		host, path, contentType string
 		err                     error
 		expected                int
 		body                    string
 	}{
-		"page": {localHost, "/", "text/html", nil, http.StatusOK, "<!DOCTYPE html>"},
-		// 类型不对时浏览器会拒绝执行模块脚本，而 Windows 注册表里的 .js 类型可能是错的
+		"page":             {localHost, "/", "text/html", nil, http.StatusOK, "<!DOCTYPE html>"},
 		"script":           {"localhost:17901", "/app.js", "text/javascript", nil, http.StatusOK, "import"},
 		"script in folder": {localHost, "/vendor/htm_preact.js", "text/javascript", nil, http.StatusOK, "export"},
+		"style":            {localHost, "/style.css", "text/css", nil, http.StatusOK, "{"},
+		"icon":             {localHost, "/icon.svg", "image/svg+xml", nil, http.StatusOK, "<svg"},
+		"missing script":   {localHost, "/missing.js", "text/plain", nil, http.StatusNotFound, ""},
 		"status":           {localHost, "/api/status", "application/json", nil, http.StatusOK, `"listen_port":17900`},
 		"traffic":          {localHost, "/api/traffic", "application/json", nil, http.StatusOK, `{"samples":[],"upload_total":0,"download_total":42}`},
 		"connections":      {localHost, "/api/connections", "application/json", nil, http.StatusOK, `"service":"global","outlet":"ninja"`},

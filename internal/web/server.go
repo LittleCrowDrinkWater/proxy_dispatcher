@@ -33,7 +33,7 @@ func NewServer(port int, backend Backend) (*http.Server, error) {
 		return nil, err
 	}
 	routes := http.NewServeMux()
-	routes.Handle("GET /", http.FileServerFS(files))
+	routes.Handle("GET /", serveStaticFiles(files))
 	addReadingRoutes(routes, backend)
 	addChangingRoutes(routes, backend)
 	return &http.Server{Handler: protect(port, http.NewCrossOriginProtection().Handler(routes)), ReadHeaderTimeout: 5 * time.Second}, nil
