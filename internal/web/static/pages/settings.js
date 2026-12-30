@@ -79,7 +79,7 @@ export function SettingsPage({ parameter, isRestarting, onRestart }) {
       </section>
       <section class="card" aria-labelledby="other_title">
         <h2 id="other_title">其他</h2>
-        <${Setting} name="tray_icon" title="托盘图标" original=${original("tray_icon")} note="在任务栏右边显示图标，点击后打开这个页面。">${checkbox("tray_icon")}<//>
+        <${Setting} name="tray_icon" title="托盘图标" original=${original("tray_icon")} note="在任务栏右边显示图标，点击后打开这个页面。没有可用的出口、TUN 打不开这类需要你处理的问题，也由它弹出通知。">${checkbox("tray_icon")}<//>
         <${Setting} name="strict_route" title="TUN 严格路由" original=${original("strict_route")} note="防止 Windows 同时向其他网卡查询 DNS。打开 TUN 后个别程序或虚拟机连不上网络时，可以试着关掉。">${checkbox("strict_route")}<//>
       </section>
       <div class="settings_actions">

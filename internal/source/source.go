@@ -18,7 +18,7 @@ type Source interface {
 func New(configured settings.SourceSettings, options Options) (Source, error) {
 	switch configured.Type {
 	case settings.SourceTypeSubscription:
-		return &SubscriptionSource{configured: configured, dataDir: options.DataDir}, nil
+		return newSubscriptionSource(configured, options), nil
 	case settings.SourceTypeLocalProxy:
 		local := &LocalProxySource{
 			configured:      configured,

@@ -34,7 +34,7 @@ func (dispatcher *Dispatcher) endClientSessions() {
 	ctx, cancel := context.WithTimeout(context.Background(), clientStopTimeout)
 	defer cancel()
 	for _, created := range dispatcher.sources {
-		ender, needsEnding := created.(source.SessionEnder)
+		ender, needsEnding := created.Source.(source.SessionEnder)
 		if !needsEnding {
 			continue
 		}

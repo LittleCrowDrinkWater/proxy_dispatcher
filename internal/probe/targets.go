@@ -13,6 +13,8 @@ type Targets struct {
 	DirectSites []string
 	// LoadURL 返回一小段数据，用来比较出口的下载快慢，为空时不比较
 	LoadURL string
+	// SpeedURLs 各返回至少 5 MB 数据，只在用户手动测网速时访问，前一个拒绝时用后一个
+	SpeedURLs []string
 }
 
 func DefaultTargets() Targets {
@@ -28,5 +30,7 @@ func DefaultTargets() Targets {
 		DirectSites: []string{"https://www.qq.com/", "https://www.taobao.com/"},
 		// 实测 400 KB 足以分辨：快的节点 0.2 秒左右，慢的 1 至 2 秒。再大就太费代理流量
 		LoadURL: "https://speed.cloudflare.com/__down?bytes=400000",
+		// 有的机房地址会被 Cloudflare 拒绝，返回 403
+		SpeedURLs: []string{"https://speed.cloudflare.com/__down?bytes=5000000", "https://cachefly.cachefly.net/10mb.test"},
 	}
 }

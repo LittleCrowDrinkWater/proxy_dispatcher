@@ -62,9 +62,9 @@ type Dispatcher struct {
 	process    coreProcess
 	// coreInput 是当前配置的来源，切换 TUN 时据此重新生成
 	coreInput mihomo.ConfigInput
-	// nodeSources 是节点由 mihomo 加载的来源，启动后才知道有哪些节点
-	nodeSources []string
-	sources     []source.Source
+	// sources 只能在主循环里使用
+	sources     []*preparedSource
+	sourceStore *sourceStore
 	refreshAt   map[string]time.Time
 	probePorts  []int
 	targets     probe.Targets
@@ -95,6 +95,8 @@ type Dispatcher struct {
 	startedAt      time.Time
 	coreVersion    string
 	traffic        activity.TrafficHistory
+	speeds         *speedMeter
+	events         *eventStore
 	logs           *activity.LogHistory
 	commands       chan command
 	// interrupts 用来中断正在进行的检测，让用户操作先执行
@@ -122,6 +124,7 @@ func newDispatcher(configured *settings.Settings, logger *slog.Logger) *Dispatch
 		settings:       configured,
 		logger:         slog.New(slog.NewMultiHandler(logger.Handler(), activity.NewLogHandler(logs))),
 		logs:           logs,
+		speeds:         newSpeedMeter(),
 		startedAt:      time.Now(),
 		registry:       outlet.NewRegistry(),
 		geoAddress:     mihomo.GeoDatabaseAddress,
@@ -203,7 +206,7 @@ func (dispatcher *Dispatcher) run(ctx context.Context) error {
 	// 读取来源可能需要几十秒，先打开页面，让用户知道正在启动
 	pageAddress, stopWeb := dispatcher.startWeb(ctx)
 	defer stopWeb()
-	hideTrayIcon = dispatcher.showTrayIcon(pageAddress)
+	hideTrayIcon = dispatcher.showTrayIcon(ctx, pageAddress)
 	if err := dispatcher.waitForListenPort(ctx); err != nil {
 		return ignoreCancellation(ctx, err)
 	}
@@ -229,20 +232,30 @@ func (dispatcher *Dispatcher) prepare(ctx context.Context) error {
 	if err := os.MkdirAll(dispatcher.settings.DataDir, 0o700); err != nil {
 		return fmt.Errorf("create data directory: %w", err)
 	}
-	input, err := dispatcher.collectSources(ctx)
+	configured := dispatcher.settings
+	input := mihomo.ConfigInput{
+		ListenPort:    configured.ListenPort,
+		InterfaceName: configured.InterfaceName,
+		DirectDNS:     configured.DirectDNS,
+		ChinaDirect:   configured.ChinaDirect && dispatcher.ensureGeoDatabase(ctx),
+	}
+	sources, err := dispatcher.collectSources(ctx)
 	if err != nil {
 		return err
 	}
 	// 用户可能把端口设在自动分配的范围里，此时它还没有打开
 	issuedPorts.Store(dispatcher.settings.ListenPort, struct{}{})
 	issuedPorts.Store(dispatcher.settings.WebPort, struct{}{})
-	ports, err := allocatePorts(dispatcher.settings.ProbeSlots + 1)
+	slots := dispatcher.settings.ProbeSlots
+	ports, err := allocatePorts(slots + 2)
 	if err != nil {
 		return err
 	}
 	input.ControllerPort = ports[0]
 	input.ProbePorts = ports[1:]
-	dispatcher.probePorts = input.ProbePorts
+	// 最后一个槽位留给手动测网速
+	dispatcher.probePorts = input.ProbePorts[:slots]
+	dispatcher.speeds.slot, dispatcher.speeds.port = slots, input.ProbePorts[slots]
 	input.ControllerSecret = rand.Text()
 	dispatcher.controller = mihomo.NewController(fmt.Sprintf("http://127.0.0.1:%d", input.ControllerPort), input.ControllerSecret)
 
@@ -256,10 +269,11 @@ func (dispatcher *Dispatcher) prepare(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	checker := routing.Checker{Services: services, BypassedPrograms: input.BypassProcesses}
-	if dispatcher.pageRules, err = loadPageRules(dispatcher.settings.DataDir, checker); err != nil {
+	if dispatcher.pageRules, err = loadPageRules(dispatcher.settings.DataDir, routing.Checker{Services: services}); err != nil {
 		return err
 	}
+	dispatcher.coreInput = input
+	dispatcher.useSources(sources)
 	if dispatcher.pageRules.damagedCopy != "" {
 		dispatcher.logger.Warn("the page rules are damaged and were ignored", "copy", dispatcher.pageRules.damagedCopy)
 	}
@@ -268,7 +282,6 @@ func (dispatcher *Dispatcher) prepare(ctx context.Context) error {
 			dispatcher.logger.Warn("a page rule has no effect", "value", rule.Value, "reason", rule.Problem)
 		}
 	}
-	dispatcher.coreInput = input
 	if err := dispatcher.useServices(); err != nil {
 		return err
 	}
@@ -283,52 +296,49 @@ func (dispatcher *Dispatcher) prepare(ctx context.Context) error {
 	return mihomo.CheckConfig(checkContext, dispatcher.options)
 }
 
-func (dispatcher *Dispatcher) collectSources(ctx context.Context) (mihomo.ConfigInput, error) {
-	configured := dispatcher.settings
-	input := mihomo.ConfigInput{
-		ListenPort:    configured.ListenPort,
-		InterfaceName: configured.InterfaceName,
-		DirectDNS:     configured.DirectDNS,
-		ChinaDirect:   configured.ChinaDirect && dispatcher.ensureGeoDatabase(ctx),
-		Providers:     make(map[string]map[string]any),
+func (dispatcher *Dispatcher) sourcesPath() string {
+	return filepath.Join(dispatcher.settings.DataDir, "sources.json")
+}
+
+// collectSources 准备好全部来源。页面上添加的来源不能用时只警告，否则页面打不开，也就没有地方可以删除它。
+func (dispatcher *Dispatcher) collectSources(ctx context.Context) ([]*preparedSource, error) {
+	direct := []outlet.Outlet{{Name: outlet.DirectName, Source: outlet.DirectName, Kind: outlet.KindDirect}}
+	if err := dispatcher.registry.ReplaceSource(outlet.DirectName, direct); err != nil {
+		return nil, err
 	}
-	if err := dispatcher.registry.ReplaceSource(outlet.DirectName, []outlet.Outlet{{Name: outlet.DirectName, Source: outlet.DirectName, Kind: outlet.KindDirect}}); err != nil {
-		return input, err
+	var err error
+	if dispatcher.sourceStore, err = loadSources(dispatcher.sourcesPath(), dispatcher.settings.Sources); err != nil {
+		return nil, err
 	}
-	dispatcher.nodeSources = nil
-	dispatcher.sources = nil
-	for _, sourceSettings := range configured.Sources {
-		created, err := source.New(sourceSettings, source.Options{
-			Logger: dispatcher.logger, DataDir: configured.DataDir, ReadOnly: dispatcher.readOnly, DirectIsBound: configured.InterfaceName != "",
-		})
+	if dispatcher.sourceStore.damagedCopy != "" {
+		dispatcher.logger.Warn("the sources added on the page are damaged and were ignored", "copy", dispatcher.sourceStore.damagedCopy)
+	}
+	var sources []*preparedSource
+	for _, configured := range dispatcher.sourceStore.list() {
+		created, err := source.New(configured, dispatcher.sourceOptions())
 		if err != nil {
-			return input, err
+			return nil, err
 		}
-		dispatcher.sources = append(dispatcher.sources, created)
 		contribution, err := created.Prepare(ctx)
 		if err != nil {
-			return input, fmt.Errorf("source %q: %w", created.Name(), err)
+			return nil, fmt.Errorf("source %q: %w", created.Name(), err)
 		}
 		if ctx.Err() != nil {
-			return input, ctx.Err()
+			return nil, ctx.Err()
 		}
 		for _, warning := range contribution.Warnings {
 			dispatcher.logger.Warn("source needs attention", "source", created.Name(), "reason", warning)
 		}
-		input.Proxies = append(input.Proxies, contribution.Proxies...)
-		input.BypassProcesses = mergeProcesses(input.BypassProcesses, contribution.BypassProcesses)
-		if contribution.Provider != nil {
-			input.Providers[created.Name()] = contribution.Provider
-			dispatcher.nodeSources = append(dispatcher.nodeSources, created.Name())
-			continue
+		prepared := &preparedSource{Source: created, configured: configured, contribution: contribution}
+		sources = append(sources, prepared)
+		if !prepared.hasNodeList() {
+			if err := dispatcher.registerLocalProxy(created.Name()); err != nil {
+				return nil, err
+			}
+			dispatcher.logger.Info("registered local proxy", "source", created.Name(), "bypass_processes", contribution.BypassProcesses)
 		}
-		local := outlet.Outlet{Name: created.Name(), Source: created.Name(), Kind: outlet.KindLocalProxy}
-		if err := dispatcher.registry.ReplaceSource(created.Name(), []outlet.Outlet{local}); err != nil {
-			return input, err
-		}
-		dispatcher.logger.Info("registered local proxy", "source", created.Name(), "bypass_processes", contribution.BypassProcesses)
 	}
-	return input, nil
+	return sources, nil
 }
 
 func (dispatcher *Dispatcher) ensureGeoDatabase(ctx context.Context) bool {
@@ -397,35 +407,20 @@ func (dispatcher *Dispatcher) waitForEntrance(ctx context.Context) error {
 }
 
 func (dispatcher *Dispatcher) loadNodes(ctx context.Context) error {
-	pending := slices.Clone(dispatcher.nodeSources)
 	deadline := time.Now().Add(nodeLoadTimeout)
-	for len(pending) > 0 {
-		nodes, err := dispatcher.controller.ProviderNodes(ctx)
-		if err != nil {
-			return fmt.Errorf("list nodes: %w", err)
+	for {
+		missing, err := dispatcher.registerLoadedNodes(ctx)
+		if err != nil || len(missing) == 0 {
+			return err
 		}
-		var remaining []string
-		for _, name := range pending {
-			if len(nodes[name]) == 0 {
-				remaining = append(remaining, name)
-				continue
-			}
-			if err := dispatcher.registerNodes(name, nodes[name]); err != nil {
-				return err
-			}
-		}
-		pending = remaining
-		if len(pending) > 0 && time.Now().After(deadline) {
-			dispatcher.logger.Warn("sources have no usable nodes", "sources", pending)
+		if time.Now().After(deadline) {
+			dispatcher.logger.Warn("sources have no usable nodes", "sources", missing)
 			return nil
 		}
-		if len(pending) > 0 {
-			if err := sleep(ctx, pollInterval); err != nil {
-				return err
-			}
+		if err := sleep(ctx, pollInterval); err != nil {
+			return err
 		}
 	}
-	return nil
 }
 
 func (dispatcher *Dispatcher) registerNodes(name string, nodes []mihomo.ProviderNode) error {
@@ -448,10 +443,15 @@ func (dispatcher *Dispatcher) startMonitor(ctx context.Context) error {
 	if dispatcher.selections, err = loadSelections(filepath.Join(dispatcher.settings.DataDir, "selections.json")); err != nil {
 		return err
 	}
-	if dispatcher.sourceOrder, err = loadSourceOrder(filepath.Join(dispatcher.settings.DataDir, "source_order.json"), dispatcher.services.sources); err != nil {
+	if dispatcher.sourceOrder, err = loadSourceOrder(filepath.Join(dispatcher.settings.DataDir, "source_order.json"), dispatcher.services.sourceNames()); err != nil {
+		return err
+	}
+	var events []status.Event
+	if dispatcher.events, events, err = loadEvents(filepath.Join(dispatcher.settings.DataDir, "events.json")); err != nil {
 		return err
 	}
 	options := monitor.Options{
+		Events:           events,
 		SlotPorts:        dispatcher.probePorts,
 		Sites:            dispatcher.targets.Sites,
 		ScreenURL:        dispatcher.screenURL,
@@ -573,7 +573,7 @@ func (dispatcher *Dispatcher) runRound(ctx context.Context) time.Duration {
 func (dispatcher *Dispatcher) refreshNodes(ctx context.Context) error {
 	now := time.Now()
 	for _, created := range dispatcher.sources {
-		refresher, canRefresh := created.(source.Refresher)
+		refresher, canRefresh := created.Source.(source.Refresher)
 		if !canRefresh || now.Before(dispatcher.refreshAt[created.Name()]) {
 			continue
 		}
@@ -594,19 +594,8 @@ func (dispatcher *Dispatcher) refreshNodes(ctx context.Context) error {
 			return fmt.Errorf("reload nodes of source %q: %w", created.Name(), err)
 		}
 	}
-	nodes, err := dispatcher.controller.ProviderNodes(ctx)
-	if err != nil {
-		return fmt.Errorf("list nodes: %w", err)
-	}
-	for _, name := range dispatcher.nodeSources {
-		// 更新失败时 mihomo 可能暂时返回空列表，保留原有登记
-		if len(nodes[name]) > 0 {
-			if err := dispatcher.registerNodes(name, nodes[name]); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	_, err := dispatcher.registerLoadedNodes(ctx)
+	return err
 }
 
 func (dispatcher *Dispatcher) recoverCore(ctx context.Context) error {

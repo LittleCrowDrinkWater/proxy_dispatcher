@@ -58,6 +58,8 @@ func (fake *fakeClient) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 	case inner.URL.Path == "/open" || inner.Host == "screen.test":
 	case fake.isBypassing.Load():
 		return
+	case inner.URL.Path == "/speed":
+		body = strings.Repeat("x", 2<<20)
 	case inner.URL.Path == "/stream":
 		_, _ = fmt.Fprint(connection, "HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\n\r\nstart\n")
 		_, _ = io.Copy(io.Discard, connection)
@@ -132,7 +134,8 @@ func TestSilentBypassTriggersFailoverThenRejection(test *testing.T) {
 	}
 	first.isBypassing.Store(false)
 	waitUntil(test, "the recovered client is used", func() bool { return fetch(test, configured, "any.test") == "first" })
-	expected := []string{"switched from  to first", "rejected from second to ", "restored from  to second"}
+	// 后两条是重启之前的
+	expected := []string{"switched from  to first", "rejected from second to ", "restored from  to second", "switched from first to second", "switched from  to first"}
 	waitUntil(test, "the status page tells the same story", func() bool {
 		snapshot := fetchStatus(test, configured)
 		return len(snapshot.Services) == 1 && snapshot.Services[0].Current == "first" && slices.Equal(describeEvents(snapshot.Events), expected)

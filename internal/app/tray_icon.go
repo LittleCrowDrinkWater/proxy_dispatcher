@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	_ "embed"
 	"errors"
 
@@ -12,8 +13,8 @@ import (
 //go:embed tray_icon.ico
 var trayImages []byte
 
-// showTrayIcon 显示点击后打开页面的托盘图标，返回移除它的函数。页面不可用时不显示。
-func (dispatcher *Dispatcher) showTrayIcon(pageAddress string) func() {
+// showTrayIcon 显示点击后打开页面的托盘图标，需要用户处理时也由它弹出通知。返回移除它的函数，页面不可用时不显示。
+func (dispatcher *Dispatcher) showTrayIcon(ctx context.Context, pageAddress string) func() {
 	if !dispatcher.settings.TrayIcon || pageAddress == "" {
 		return func() {}
 	}
@@ -26,12 +27,22 @@ func (dispatcher *Dispatcher) showTrayIcon(pageAddress string) func() {
 			}
 		},
 	}
-	hide, err := icon.Show()
+	shown, err := icon.Show()
 	if err != nil {
 		if !errors.Is(err, errors.ErrUnsupported) {
 			dispatcher.logger.Warn("the tray icon is not available", "error", err)
 		}
 		return func() {}
 	}
-	return hide
+	ctx, stopWatching := context.WithCancel(ctx)
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		dispatcher.watchAlerts(ctx, shown.Notify)
+	}()
+	return func() {
+		stopWatching()
+		<-finished
+		shown.Remove()
+	}
 }

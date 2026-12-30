@@ -1,56 +1,78 @@
 import { html, useState } from "../vendor/htm_preact.js";
-import { setSourceOrder } from "../lib/api.js";
+import { setSourceOrder, updateSource } from "../lib/api.js";
 import { compareOutlets, indexUsers } from "../lib/outlets.js";
-import { describeOrder, describeSource, moved, sourceType } from "../lib/sources.js";
+import { canUpdate, describeOrder, describeSource, describeSubscription, kindName, moved } from "../lib/sources.js";
 import { Icon } from "./icons.js";
+import { NewSource } from "./new_source.js";
 import { OutletCard } from "./outlet_card.js";
+import { SourceSettings } from "./source_settings.js";
 
 export function Sources({ snapshot, refresh }) {
-  const [isBusy, setIsBusy] = useState(false);
+  // 正在进行的操作：更新时是来源的名称
+  const [busyWith, setBusyWith] = useState("");
   const [problem, setProblem] = useState("");
+  // 正在显示的弹框，以及它针对的来源
+  const [opened, setOpened] = useState({ dialog: "", source: "" });
   const sources = snapshot?.sources ?? [];
-  if (sources.length === 0) return null;
+  if (!snapshot || snapshot.phase === "starting") return null;
   const names = sources.map(({ name }) => name);
   const users = indexUsers(snapshot);
   const bySource = Map.groupBy(snapshot.outlets ?? [], (outlet) => outlet.source);
-  const apply = async (order) => {
-    setIsBusy(true);
-    setProblem(await setSourceOrder(order));
+  const isBusy = busyWith !== "";
+  const run = async (subject, action) => {
+    setBusyWith(subject);
+    setProblem("");
+    const reason = await action();
+    setProblem(reason && subject !== "order" ? `${subject}：${reason}` : reason);
     await refresh();
-    setIsBusy(false);
+    setBusyWith("");
   };
+  const apply = (order) => run("order", () => setSourceOrder(order));
+  const close = () => setOpened({ dialog: "", source: "" });
+  const edited = opened.dialog === "edit" && sources.find(({ name }) => name === opened.source);
+  const hasButtons = sources.some((source) => canUpdate(source) || source.is_added);
   return html`
     <section class="card" aria-labelledby="sources_title">
       <div class="card_head">
         <h2 id="sources_title">来源</h2>
-        ${snapshot.is_source_order_custom && html`<button type="button" class="button button_quiet" disabled=${isBusy} onClick=${() => apply([])}>恢复配置里的顺序</button>`}
+        <div class="head_actions">
+          ${snapshot.is_source_order_custom && html`<button type="button" class="button button_quiet" disabled=${isBusy} onClick=${() => apply([])}>恢复配置里的顺序</button>`}
+          <button type="button" class="button" aria-haspopup="dialog" onClick=${() => setOpened({ dialog: "new", source: "" })}>添加来源</button>
+        </div>
       </div>
       ${names.length > 1 && html`<p class="muted" role="status">${describeOrder(snapshot)}</p>`}
       ${problem && html`<p role="alert">${problem}</p>`}
-      <ol class="sources">
+      <ol class=${`sources ${hasButtons ? "sources_managed" : ""}`}>
         ${sources.map((source, index) => html`
           <li key=${source.name}>
-            <${SourceDetails} source=${source} outlets=${bySource.get(source.name) ?? []} users=${users} />
-            ${names.length > 1 && html`
-              <div class="source_actions">
+            <${SourceDetails} source=${source} outlets=${bySource.get(source.name) ?? []} users=${users} speeds=${snapshot.speeds} refresh=${refresh} />
+            <div class="source_actions">
+              ${canUpdate(source) && html`<button type="button" class="button" aria-label=${`更新 ${source.name}`} disabled=${isBusy} onClick=${() => run(source.name, () => updateSource(source.name))}>${busyWith === source.name ? "更新中…" : "更新"}</button>`}
+              ${source.is_added && html`<button type="button" class="button" aria-haspopup="dialog" aria-label=${`编辑 ${source.name}`} disabled=${isBusy} onClick=${() => setOpened({ dialog: "edit", source: source.name })}>编辑</button>`}
+              ${names.length > 1 && html`
                 <button type="button" class="button button_icon" title="提高优先级" aria-label=${`提高 ${source.name} 的优先级`} disabled=${isBusy || index === 0} onClick=${() => apply(moved(names, source.name, -1))}><${Icon} name="upload" /></button>
-                <button type="button" class="button button_icon" title="降低优先级" aria-label=${`降低 ${source.name} 的优先级`} disabled=${isBusy || index === names.length - 1} onClick=${() => apply(moved(names, source.name, 1))}><${Icon} name="download" /></button>
-              </div>`}
+                <button type="button" class="button button_icon" title="降低优先级" aria-label=${`降低 ${source.name} 的优先级`} disabled=${isBusy || index === names.length - 1} onClick=${() => apply(moved(names, source.name, 1))}><${Icon} name="download" /></button>`}
+            </div>
           </li>`)}
       </ol>
+      ${opened.dialog === "new" && html`<${NewSource} snapshot=${snapshot} refresh=${refresh} onClose=${close} />`}
+      ${edited && html`<${SourceSettings} key=${edited.name} source=${edited} refresh=${refresh} onClose=${close} />`}
     </section>`;
 }
 
 // 来源可能有几百个节点，展开后才生成里面的内容
-function SourceDetails({ source, outlets, users }) {
+function SourceDetails({ source, outlets, users, speeds, refresh }) {
   const [isOpen, setIsOpen] = useState(false);
+  const subscription = describeSubscription(source);
   return html`
     <details class="source" onToggle=${(event) => setIsOpen(event.currentTarget.open)}>
-      <summary><span class="source_name">${source.name}</span> <span class="badge">${sourceType(source.type)}</span> <span class="muted">${describeSource(outlets, users)}</span></summary>
+      <summary><span class="source_name">${source.name}</span> <span class="badge">${kindName(source.kind)}</span> <span class="muted">${describeSource(outlets, users)}</span>
+        ${subscription && html`<span class="source_subscription muted">${subscription}</span>`}</summary>
       ${isOpen && html`
+        ${!source.is_added && html`<p class="muted">写在 config.yaml 里，要修改或删除请编辑那个文件。</p>`}
         <div class="outlets">
           ${[...outlets].sort(compareOutlets(users)).map((outlet) => html`
-            <${OutletCard} key=${outlet.name} outlet=${outlet} badges=${(users.get(outlet.name) ?? []).map((name) => `${name} 正在使用`)} isCurrent=${users.has(outlet.name)} />`)}
+            <${OutletCard} key=${outlet.name} outlet=${outlet} speed=${speeds?.[outlet.name]} refresh=${refresh} badges=${(users.get(outlet.name) ?? []).map((name) => `${name} 正在使用`)} isCurrent=${users.has(outlet.name)} />`)}
         </div>`}
     </details>`;
 }

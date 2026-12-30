@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"proxy_dispatcher/internal/mihomo"
-	"proxy_dispatcher/internal/outlet"
 	"proxy_dispatcher/internal/probe"
 	"proxy_dispatcher/internal/routing"
 	"proxy_dispatcher/internal/scope"
@@ -19,6 +18,7 @@ func (dispatcher *Dispatcher) ServiceSettings() ([]status.ServiceSettings, error
 		return nil, status.ErrNotReady
 	}
 	var described []status.ServiceSettings
+	sources := dispatcher.services.sourceNames()
 	for _, service := range dispatcher.services.list() {
 		plan, err := dispatcher.services.resolve(service)
 		if err != nil {
@@ -29,7 +29,7 @@ func (dispatcher *Dispatcher) ServiceSettings() ([]status.ServiceSettings, error
 			Name:           service.Name,
 			Policy:         string(plan.Policy),
 			Sensitivity:    string(plan.Sensitivity),
-			Scope:          scope.Describe(dispatcher.registry.All(), dispatcher.services.sources, plan.Selection),
+			Scope:          scope.Describe(dispatcher.registry.All(), sources, plan.Selection),
 			IsPolicyCustom: change.Policy != "",
 			IsScopeCustom:  change.Scope != nil,
 			IsAdded:        !dispatcher.services.isConfigured(service.Name),
@@ -37,7 +37,7 @@ func (dispatcher *Dispatcher) ServiceSettings() ([]status.ServiceSettings, error
 		if change.Scope != nil {
 			// 用户设置过的原样返回，包括现在没有节点的地区
 			for source, saved := range change.Scope.Sources {
-				if slices.Contains(dispatcher.services.sources, source) {
+				if slices.Contains(sources, source) {
 					item.Scope.Sources[source] = saved
 				}
 			}
@@ -64,8 +64,7 @@ func (dispatcher *Dispatcher) ChangeService(ctx context.Context, name string, ch
 		if err != nil {
 			return err
 		}
-		isAutomatic := func(candidate outlet.Candidate) bool { return !candidate.IsManualOnly }
-		if !slices.ContainsFunc(dispatcher.registry.Candidates(plan.Selection.Automatic, plan.Selection.Manual), isAutomatic) {
+		if !dispatcher.hasAutomaticOutlet(plan) {
 			return scope.ProblemNothingAutomatic
 		}
 		if err := dispatcher.services.save(dispatcher.services.current().withChange(name, change)); err != nil {

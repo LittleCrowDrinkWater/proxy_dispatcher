@@ -18,6 +18,11 @@ func (monitor *Monitor) addEvent(event status.Event) {
 	}
 }
 
+// Publish 让页面马上看到来源的增减和更新，不等下一轮检测。
+func (monitor *Monitor) Publish() {
+	monitor.publish(0)
+}
+
 // publish 把当前状态的副本交给界面。界面在别的协程里读取，不能让它直接访问内部数据。
 func (monitor *Monitor) publish(nextCheck time.Duration) {
 	now := monitor.now()

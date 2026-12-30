@@ -17,6 +17,31 @@ const (
 	ProblemGeoDatabaseMissing Problem = "geo_database_missing"
 )
 
+// 以下是在页面上添加和更新来源时的问题。
+const (
+	ProblemSourceNameInvalid Problem = "source_name_invalid"
+	ProblemSourceNameTaken   Problem = "source_name_taken"
+	ProblemTooManySources    Problem = "too_many_sources"
+	// ProblemSourceConfigured 表示来源写在配置文件里，不能在页面上修改
+	ProblemSourceConfigured  Problem = "source_configured"
+	ProblemSourceUnknown     Problem = "source_unknown"
+	ProblemSourceKindInvalid Problem = "source_kind_invalid"
+	ProblemAddressInvalid    Problem = "address_invalid"
+	ProblemPathInvalid       Problem = "path_invalid"
+	ProblemFileUnreadable    Problem = "file_unreadable"
+	ProblemEndpointInvalid   Problem = "endpoint_invalid"
+	// ProblemEndpointLoop 表示填写的是本程序自己的端口
+	ProblemEndpointLoop      Problem = "endpoint_loop"
+	ProblemClientUnreachable Problem = "client_unreachable"
+	// ProblemServerUnreachable 表示直连和经过代理都连不上订阅的服务器
+	ProblemServerUnreachable Problem = "server_unreachable"
+	// ProblemServerRefused 表示服务器有应答，但没有给出订阅，常见的原因是地址已经失效
+	ProblemServerRefused Problem = "server_refused"
+	ProblemNoNodes       Problem = "no_nodes"
+	// ProblemSourceNeeded 表示有服务只能自动选择这个来源，删除之后它会一直拒绝请求
+	ProblemSourceNeeded Problem = "source_needed"
+)
+
 func (problem Problem) Error() string {
 	return string(problem)
 }

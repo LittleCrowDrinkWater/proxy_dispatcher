@@ -27,6 +27,8 @@ type Snapshot struct {
 	Sources []Source `json:"sources"`
 	// IsSourceOrderCustom 为假表示用户没有调整过，各服务使用配置里自己的顺序
 	IsSourceOrderCustom bool `json:"is_source_order_custom"`
+	// Speeds 的键是出口名称，只有手动测过的才有
+	Speeds map[string]OutletSpeed `json:"speeds"`
 	// Events 从新到旧排列
 	Events []Event `json:"events"`
 }

@@ -91,12 +91,15 @@ func validateSubscription(source SourceSettings) error {
 	}
 	if source.URL != "" {
 		// 订阅地址等同于密码，错误信息里不能带出原文
-		parsed, err := url.Parse(source.URL)
-		if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		if parsed, err := url.Parse(source.URL); err != nil || !isWebAddress(parsed) {
 			return errors.New("url must be a valid http or https address")
 		}
 	}
 	return validateExclude(source.Exclude)
+}
+
+func isWebAddress(address *url.URL) bool {
+	return address.Host != "" && (address.Scheme == "http" || address.Scheme == "https")
 }
 
 func validateExclude(pattern string) error {
@@ -137,6 +140,10 @@ func (settings *Settings) validateLocalProxy(source SourceSettings) error {
 		return errors.New("client requires client_address and endpoint to be on this computer, client_address must start with http://")
 	}
 	return validateExclude(source.Exclude)
+}
+
+func IsSourceName(name string) bool {
+	return validateSourceName(name) == nil
 }
 
 func IsServiceName(name string) bool {

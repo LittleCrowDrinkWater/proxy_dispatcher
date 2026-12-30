@@ -30,6 +30,37 @@ func (saved savedServices) withChange(name string, change scope.Change) savedSer
 	return updated
 }
 
+// withSource 让服务可以自动选择一个新来源的全部节点，其他来源的用法不变。
+func (saved savedServices) withSource(name, source string) savedServices {
+	change := saved.Changes[name]
+	updated := scope.Scope{Sources: make(map[string]scope.SourceScope)}
+	if change.Scope != nil {
+		updated.Direct = change.Scope.Direct
+		maps.Copy(updated.Sources, change.Scope.Sources)
+	}
+	updated.Sources[source] = scope.SourceScope{Others: scope.UseAutomatic}
+	change.Scope = &updated
+	return saved.withChange(name, change)
+}
+
+// withoutSource 去掉所有服务对一个来源的设置，否则以后添加同名的来源时会沿用。
+func (saved savedServices) withoutSource(source string) savedServices {
+	updated := saved.clone()
+	for name, change := range saved.Changes {
+		if change.Scope == nil {
+			continue
+		}
+		remaining := scope.Scope{Direct: change.Scope.Direct, Sources: maps.Clone(change.Scope.Sources)}
+		delete(remaining.Sources, source)
+		change.Scope = &remaining
+		if remaining.IsEmpty() {
+			change.Scope = nil
+		}
+		updated = updated.withChange(name, change)
+	}
+	return updated
+}
+
 func (saved savedServices) withRenamed(name, renamed string) savedServices {
 	updated := saved.withChange(name, scope.Change{}).withChange(renamed, saved.Changes[name])
 	for i := range updated.Added {

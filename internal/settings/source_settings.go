@@ -23,3 +23,18 @@ type SourceSettings struct {
 func (source SourceSettings) HasNodes() bool {
 	return source.Type == SourceTypeSubscription || source.Client != ""
 }
+
+func (source SourceSettings) Kind() SourceKind {
+	switch {
+	case source.URL != "":
+		return SourceKindAddress
+	case source.Path != "":
+		return SourceKindFile
+	case source.Type == SourceTypeSubscription:
+		return SourceKindLinks
+	case source.Client != "":
+		return SourceKindClient
+	default:
+		return SourceKindLocalProxy
+	}
+}

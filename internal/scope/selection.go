@@ -29,6 +29,22 @@ func (selection Selection) of(source string) Selection {
 	return Selection{Automatic: slices.DeleteFunc(slices.Clone(selection.Automatic), isOther), Manual: slices.DeleteFunc(slices.Clone(selection.Manual), isOther)}
 }
 
+// arrange 按服务自己的先后排列来源，它没有提到的排在最后。
+func (selection Selection) arrange(sources []string) []string {
+	var arranged []string
+	for _, selector := range selection.Automatic {
+		if slices.Contains(sources, selector.Source) && !slices.Contains(arranged, selector.Source) {
+			arranged = append(arranged, selector.Source)
+		}
+	}
+	for _, name := range sources {
+		if !slices.Contains(arranged, name) {
+			arranged = append(arranged, name)
+		}
+	}
+	return arranged
+}
+
 // usual 是对一个来源里以后新增的节点的用法。只选了一部分节点时，新增的不算在内。
 func (selection Selection) usual(source string) Use {
 	takesAll := func(selector outlet.Selector) bool {

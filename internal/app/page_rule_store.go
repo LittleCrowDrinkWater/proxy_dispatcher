@@ -70,6 +70,13 @@ func (store *pageRuleStore) setServices(services []routing.Service) {
 	store.sets = routing.NewRuleSets(services)
 }
 
+// setBypassedPrograms 说明哪些程序的流量总是直连，指向它们的规则不起作用。
+func (store *pageRuleStore) setBypassedPrograms(programs []string) {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	store.checker.BypassedPrograms = programs
+}
+
 func (store *pageRuleStore) ruleSets() []routing.RuleSet {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()

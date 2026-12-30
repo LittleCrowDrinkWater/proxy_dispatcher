@@ -84,8 +84,26 @@ func TestNodesAndRegionsAreCombined(test *testing.T) {
 	}}
 	// ninja 是保存之后才加进配置的
 	configured := Selection{Automatic: selectorsOf(test, "ninja:日本 client")}
-	expected := []string{"airport/日本 01", "airport/日本 02", "airport/日本 03 x4*", "airport/香港 01*", "airport/专线", "ninja/V1-日本 A", "direct"}
+	expected := []string{"ninja/V1-日本 A", "airport/日本 01", "airport/日本 02", "airport/日本 03 x4*", "airport/香港 01*", "airport/专线", "direct"}
 	if candidates := describe(scope.Selectors(sources, configured, false)); !slices.Equal(candidates, expected) {
+		test.Errorf("unexpected candidates %q", candidates)
+	}
+}
+
+func TestAddingASourceKeepsTheConfiguredOutlets(test *testing.T) {
+	added := Scope{Sources: map[string]SourceScope{"client": {Others: UseAutomatic}}}
+	cases := map[string][]string{
+		"direct ninja:日本 airport:01": {"direct", "ninja/V1-日本 A", "airport/日本 01", "airport/香港 01", "client"},
+		"ninja:日本 direct":            {"ninja/V1-日本 A", "client", "direct"},
+		"ninja:日本":                   {"ninja/V1-日本 A", "client"},
+	}
+	for configured, expected := range cases {
+		if candidates := describe(added.Selectors(sources, Selection{Automatic: selectorsOf(test, configured)}, false)); !slices.Equal(candidates, expected) {
+			test.Errorf("%s: unexpected candidates %q", configured, candidates)
+		}
+	}
+	manual := Selection{Automatic: selectorsOf(test, "ninja:日本"), Manual: selectorsOf(test, "direct")}
+	if candidates := describe(added.Selectors(sources, manual, false)); !slices.Equal(candidates, []string{"ninja/V1-日本 A", "client", "direct*"}) {
 		test.Errorf("unexpected candidates %q", candidates)
 	}
 }

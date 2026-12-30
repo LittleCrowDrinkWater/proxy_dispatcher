@@ -17,7 +17,7 @@ const tones = { warning: "warning", error: "critical" };
 export function RecordsPage({ snapshot, parameter }) {
   const kind = parameter === "logs" ? "logs" : "events";
   return html`
-    <${PageHead} title="记录" summary=${kind === "logs" ? "只保留最近的日志，程序退出后清空。网址里可能带有账号信息的部分已经隐藏。" : "最近 100 次切换，程序退出后清空。"} />
+    <${PageHead} title="记录" summary=${kind === "logs" ? "这里只显示这次启动以来最近的日志，更早的在程序的 data\\logs 文件夹里。" : "最近 100 次切换。"} />
     <${Segments} label="记录类型" options=${kinds} value=${kind} onChange=${(name) => { location.hash = `#/records/${name}`; }} />
     ${kind === "logs" ? html`<${Logs} key=${snapshot?.started_at} />` : html`<div class="card"><${EventList} events=${snapshot?.events ?? []} /></div>`}`;
 }

@@ -24,14 +24,14 @@ const serviceLimit = 20
 type serviceStore struct {
 	path       string
 	configured []settings.ServiceSettings
-	// sources 是配置里的全部来源，按配置的顺序
-	sources []string
 	// damagedCopy 不为空时表示保存的内容读不出来，原文另存在这里
 	damagedCopy string
 
-	// mutex 保护 saved：网页读取时主循环可能正在修改
+	// mutex 保护以下内容：网页读取时主循环可能正在修改
 	mutex sync.Mutex
 	saved savedServices
+	// sources 是全部来源的名称，配置里的在前
+	sources []string
 }
 
 func loadServices(path string, configured *settings.Settings) (*serviceStore, error) {
@@ -117,7 +117,7 @@ func (store *serviceStore) apply(service settings.ServiceSettings, change scope.
 		plan.Sensitivity = change.Sensitivity
 	}
 	if change.Scope != nil {
-		plan.Selection = change.Scope.Selectors(store.sources, plan.Selection, isRegionLimited(service))
+		plan.Selection = change.Scope.Selectors(store.sourceNames(), plan.Selection, isRegionLimited(service))
 	}
 	return plan, nil
 }
@@ -159,6 +159,18 @@ func (store *serviceStore) withAdded(name string) savedServices {
 	updated := saved.withChange(name, saved.Changes[store.configured[index].Name])
 	updated.Added = append(updated.Added, name)
 	return updated
+}
+
+func (store *serviceStore) sourceNames() []string {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	return store.sources
+}
+
+func (store *serviceStore) setSources(names []string) {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	store.sources = names
 }
 
 func (store *serviceStore) current() savedServices {

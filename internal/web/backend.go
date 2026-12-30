@@ -29,6 +29,14 @@ type Backend interface {
 	ReleaseOutlet(ctx context.Context, service string) error
 	// SetSourceOrder 改变来源的优先顺序，为空时恢复配置里的顺序
 	SetSourceOrder(ctx context.Context, order []string) error
+	// AddSource 添加一个来源，services 是可以自动选择它的服务。先确认能用才保存，下载订阅可能需要几十秒
+	AddSource(ctx context.Context, added settings.AddedSource, services []string) error
+	// ChangeSource 换掉在页面上添加的来源的内容，名称和各服务的用法不变
+	ChangeSource(ctx context.Context, name, value string) error
+	// UpdateSource 马上重新读取一个订阅
+	UpdateSource(ctx context.Context, name string) error
+	// DeleteSource 只能删除在页面上添加的来源
+	DeleteSource(ctx context.Context, name string) error
 	// SavePageRule 添加一条规则，匹配同样流量的规则会被取代
 	SavePageRule(ctx context.Context, rule routing.Rule) error
 	DeletePageRule(ctx context.Context, kind routing.Kind, value string) error
@@ -50,6 +58,8 @@ type Backend interface {
 	SetSystemProxy(ctx context.Context, isOn bool) error
 	// SetTun 打开或关闭 TUN，第一次打开时会等用户在 Windows 的提示里授权
 	SetTun(ctx context.Context, isOn bool) error
+	// MeasureSpeed 经出口下载约 5 MB，结果在 Snapshot 里
+	MeasureSpeed(ctx context.Context, outletName string) error
 	CloseConnection(ctx context.Context, id string) error
 	// CloseConnections 关闭用户的全部连接
 	CloseConnections(ctx context.Context) error

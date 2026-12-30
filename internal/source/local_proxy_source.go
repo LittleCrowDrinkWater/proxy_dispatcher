@@ -68,7 +68,7 @@ func (local *LocalProxySource) Prepare(ctx context.Context) (Contribution, error
 			contribution.Warnings = append(contribution.Warnings, err.Error())
 		}
 	}
-	if !isReachable(ctx, endpoint.Address()) {
+	if !IsReachable(ctx, endpoint.Address()) {
 		contribution.Warnings = append(contribution.Warnings, fmt.Sprintf("%s is not accepting connections", endpoint.Address()))
 	}
 	if endpoint.IsLoopback() {
@@ -137,7 +137,7 @@ func (local *LocalProxySource) waitReady(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for !isReachable(ctx, endpoint.Address()) {
+	for !IsReachable(ctx, endpoint.Address()) {
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("the client did not open %s: %w", endpoint.Address(), ctx.Err())
@@ -240,7 +240,8 @@ func appendProcesses(existing, added []string) []string {
 	return existing
 }
 
-func isReachable(ctx context.Context, address string) bool {
+// IsReachable 表示现在能连上来源的端口。
+func IsReachable(ctx context.Context, address string) bool {
 	dialer := net.Dialer{Timeout: 2 * time.Second}
 	connection, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {

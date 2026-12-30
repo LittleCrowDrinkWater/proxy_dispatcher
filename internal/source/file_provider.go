@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"proxy_dispatcher/internal/platform"
 	"proxy_dispatcher/internal/settings"
 )
 
@@ -21,6 +22,10 @@ func newFileProvider(configured settings.SourceSettings) map[string]any {
 	}
 }
 
+func nodeFile(dataDir, name string) string {
+	return filepath.Join(dataDir, providerDirectory, name+".yaml")
+}
+
 func createProviderDirectory(dataDir string) error {
 	if err := os.MkdirAll(filepath.Join(dataDir, providerDirectory), 0o700); err != nil {
 		return fmt.Errorf("create provider directory: %w", err)
@@ -32,7 +37,7 @@ func writeProviderFile(dataDir, name string, content []byte) error {
 	if err := createProviderDirectory(dataDir); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dataDir, providerDirectory, name+".yaml"), content, 0o600); err != nil {
+	if err := platform.ReplaceFile(nodeFile(dataDir, name), content); err != nil {
 		return fmt.Errorf("write provider file: %w", err)
 	}
 	return nil

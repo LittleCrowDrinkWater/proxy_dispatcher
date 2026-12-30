@@ -1,6 +1,7 @@
 import { ruleProblems } from "./page_rules.js";
 import { preferenceProblems } from "./preferences.js";
 import { changeOf, serviceProblems } from "./service_scope.js";
+import { sourceProblems } from "./sources.js";
 
 const problems = {
   400: "地址不对，请输入完整的网址。",
@@ -30,6 +31,25 @@ export function releaseOutlet(service) {
 // 空的顺序表示恢复配置里的顺序
 export function setSourceOrder(sources) {
   return change("PUT", "api/source_order", { sources }, { known: { 409: "配置里的来源已经变了，请刷新页面后再调整。" } });
+}
+
+// 添加之前要下载一次订阅，直连和经过代理各等十几秒
+const sourceLimits = { timeout: 90000, known: sourceProblems };
+
+export function addSource(source, content) {
+  return change("PUT", sourcePath(source), content, sourceLimits);
+}
+
+export function changeSource(source, value) {
+  return change("PUT", `${sourcePath(source)}/value`, { value }, sourceLimits);
+}
+
+export function updateSource(source) {
+  return change("POST", `${sourcePath(source)}/update`, undefined, sourceLimits);
+}
+
+export function deleteSource(source) {
+  return change("DELETE", sourcePath(source), undefined, sourceLimits);
 }
 
 // 匹配同样流量的规则会被取代，所以也用来改变去向
@@ -82,6 +102,11 @@ export function resetPreferences() {
   return change("DELETE", "api/preferences", undefined, { timeout: 180000, known: preferenceProblems });
 }
 
+// 同时点了几个时依次测量，所以时间放得很宽
+export function measureSpeed(outlet) {
+  return change("POST", "api/speed", { outlet }, { timeout: 60000, known: { 404: "这个出口已经不在了。", 502: "没有测出来，节点可能不通。" } });
+}
+
 export function closeConnection(id) {
   return change("DELETE", `api/connections/${encodeURIComponent(id)}`);
 }
@@ -111,6 +136,10 @@ export function checkNow() {
 export async function visitSites(addresses) {
   const { response, problem } = await send("POST", "api/visits", { addresses });
   return { results: problem ? [] : await response.json(), problem };
+}
+
+function sourcePath(source) {
+  return `api/sources/${encodeURIComponent(source)}`;
 }
 
 function servicePath(service) {

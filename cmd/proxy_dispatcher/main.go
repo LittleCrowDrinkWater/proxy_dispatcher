@@ -5,17 +5,24 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"runtime/debug"
 	"syscall"
 
+	"proxy_dispatcher/internal/activity"
 	"proxy_dispatcher/internal/app"
 	"proxy_dispatcher/internal/elevation"
 	"proxy_dispatcher/internal/launcher"
 	"proxy_dispatcher/internal/platform"
 	"proxy_dispatcher/internal/settings"
 )
+
+// logFileLimit 是程序日志的上限，写满后换新文件。平时每天几十 KB，两份够看一个多月。
+const logFileLimit = 2 << 20
 
 const usage = "usage: proxy_dispatcher <run|check> [-config config.yaml]\n       proxy_dispatcher uninstall_tun"
 
@@ -47,16 +54,36 @@ func execute(ctx context.Context, arguments []string) error {
 	if err != nil {
 		return err
 	}
-	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
-	create := func() *app.Dispatcher { return app.NewDispatcher(loaded, logger) }
 	if arguments[0] == "run" {
-		return run(ctx, create, logger)
+		logger := newLogger(loaded.DataDir)
+		err := run(ctx, func() *app.Dispatcher { return app.NewDispatcher(loaded, logger) }, logger)
+		if err != nil {
+			logger.Error("stopped", "reason", err)
+		}
+		return err
 	}
-	if err := create().Check(ctx); err != nil {
+	if err := app.NewDispatcher(loaded, slog.New(slog.NewTextHandler(os.Stdout, nil))).Check(ctx); err != nil {
 		return err
 	}
 	fmt.Println("settings are valid")
 	return nil
+}
+
+// newLogger 把日志同时写到控制台和数据目录，后台运行时没有人能看到控制台。
+func newLogger(dataDir string) *slog.Logger {
+	directory := filepath.Join(dataDir, app.LogDirectory)
+	file, err := activity.OpenLogFile(filepath.Join(directory, "dispatcher.log"), logFileLimit)
+	if err != nil {
+		logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+		logger.Warn("logs are only written to the console", "error", err)
+		return logger
+	}
+	// 程序崩溃时的信息由运行时直接写出，不经过上面的日志
+	if crash, err := os.OpenFile(filepath.Join(directory, "crash.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+		_ = debug.SetCrashOutput(crash, debug.CrashOptions{})
+		crash.Close()
+	}
+	return slog.New(slog.NewTextHandler(io.MultiWriter(file, os.Stdout), nil))
 }
 
 // run 在注销、关机和其他程序请求退出时也等收尾完成，否则重新开机后系统代理仍指向没有运行的程序，浏览器打不开网页。

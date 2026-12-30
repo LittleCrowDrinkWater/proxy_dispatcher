@@ -1,3 +1,4 @@
+import { elapsed } from "./format.js";
 import { outletTitle } from "./labels.js";
 
 export function indexOutlets(snapshot) {
@@ -11,6 +12,12 @@ export function displayName(outlet, fallback) {
 
 export function isResponsive(outlet) {
   return outlet.verdict === "healthy" || (outlet.delay_milliseconds > 0 && outlet.verdict !== "unreachable");
+}
+
+export function describeSpeed(speed) {
+  if (!speed) return "网速没有测过";
+  const megabits = speed.bits_per_second / 1e6;
+  return `网速 ${megabits.toFixed(megabits < 10 ? 1 : 0)} Mbps · ${elapsed(speed.measured_at)}前`;
 }
 
 // 正在使用的排最前，其次是有响应的，同类按延迟排序

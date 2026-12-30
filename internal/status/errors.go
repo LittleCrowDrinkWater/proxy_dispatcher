@@ -4,8 +4,11 @@ import "errors"
 
 // 界面操作可能返回的错误。
 var (
-	ErrNotReady         = errors.New("the dispatcher is not ready")
-	ErrUnknownService   = errors.New("unknown service")
+	ErrNotReady       = errors.New("the dispatcher is not ready")
+	ErrUnknownService = errors.New("unknown service")
+	ErrUnknownOutlet  = errors.New("unknown outlet")
+	// ErrSpeedUnknown 表示没有测出速度：出口不通，或者测速网站暂时拒绝
+	ErrSpeedUnknown     = errors.New("the speed could not be measured")
 	ErrOutletNotAllowed = errors.New("the outlet is not a candidate of this service")
 	// ErrRegionUnsupported 表示直连所在的地区不能使用这个服务
 	ErrRegionUnsupported = errors.New("direct access is in a region the service does not support")

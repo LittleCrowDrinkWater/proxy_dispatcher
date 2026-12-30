@@ -4,6 +4,9 @@ package scope
 type DirectUse string
 
 const (
+	// DirectAsConfigured 表示没有调整过，仍然按配置文件里的
+	DirectAsConfigured DirectUse = ""
+
 	DirectFirst  DirectUse = "first"
 	DirectLast   DirectUse = "last"
 	DirectManual DirectUse = "manual"
@@ -11,5 +14,5 @@ const (
 )
 
 func (use DirectUse) isKnown() bool {
-	return use == DirectFirst || use == DirectLast || use == DirectManual || use == DirectNever
+	return use == DirectAsConfigured || use == DirectFirst || use == DirectLast || use == DirectManual || use == DirectNever
 }

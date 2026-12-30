@@ -6,7 +6,8 @@ listen_port: 17900
 # 状态页面的端口，只监听 127.0.0.1，用浏览器打开 http://127.0.0.1:17901。填 0 不提供页面
 web_port: 17901
 
-# 是否在通知区域显示图标，点击后打开状态页面，默认显示。目前只支持 Windows
+# 是否在通知区域显示图标，点击后打开状态页面，默认显示。没有可用的出口、TUN 打不开这类需要用户处理的问题
+# 也由它弹出通知，关闭后就没有通知。目前只支持 Windows
 tray_icon: true
 
 # 运行数据目录，包含订阅内容和控制密钥，不要分享。默认是配置文件旁的 data
@@ -22,7 +23,7 @@ direct_dns: []
 # 中国大陆的 IP 是否直连，默认开启。首次运行会下载约 9 MB 的 IP 数据库，下载失败时本次运行不启用
 china_direct: true
 
-# 检测槽位数量，即同时检测多少个出口，默认 6
+# 检测槽位数量，即同时检测多少个出口，默认 6。手动测网速另外占用一个，不算在内
 probe_slots: 6
 
 # TUN 在状态页面上打开，这里只有它的选项
@@ -34,10 +35,13 @@ core:
   # mihomo 可执行文件的位置，必填
   path: C:\path\to\mihomo.exe
 
+# 除了 client: ninja，其他来源也可以在状态页面上添加，保存在 data/sources.json，和这里的一起使用。
+# 名称相同时以这里的为准
 sources:
   - name: airport
     type: subscription
-    # url、path、links 三选一：订阅地址、本地 Clash 配置文件、分享链接列表
+    # url、path、links 三选一：订阅地址、本地 Clash 配置文件、分享链接列表。
+    # 订阅地址每 24 小时下载一次，先直连，不行再经过代理
     url: https://example.com/subscription
     # 按名称排除节点的正则。默认排除「剩余」「到期」「官网」等公告条目
     # exclude: 剩余|到期

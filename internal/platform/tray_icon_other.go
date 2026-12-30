@@ -4,7 +4,7 @@ package platform
 
 import "errors"
 
-func (icon TrayIcon) Show() (func(), error) {
+func (icon TrayIcon) Show() (ShownIcon, error) {
 	return nil, errors.ErrUnsupported
 }
 

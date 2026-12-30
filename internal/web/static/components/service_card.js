@@ -4,6 +4,7 @@ import { elapsed, speed } from "../lib/format.js";
 import { describeOutlet, policies, sensitivities, sourceTitle } from "../lib/labels.js";
 import { displayName } from "../lib/outlets.js";
 import { describeTraffic } from "../lib/page_rules.js";
+import { OutletSpeed } from "./outlet_speed.js";
 import { State } from "./state_mark.js";
 import { UseSelect } from "./use_select.js";
 
@@ -23,6 +24,7 @@ export function ServiceCard({ service, rules, outlets, snapshot, usage, refresh,
       <div class="card_head"><h3>${service.name}</h3><${State} ...${describeService(service, current, snapshot)} /></div>
       <p class="service_outlet">${service.current ? displayName(current, service.current) : "没有出口"}</p>
       <p class="muted">${describeUsage(service, current, usage)}</p>
+      ${current && html`<p class="muted"><${OutletSpeed} key=${current.name} name=${current.name} label=${`${service.name} 正在使用的出口`} speed=${snapshot.speeds?.[current.name]} refresh=${refresh} /></p>`}
       <dl class="details">
         <dt>适用于</dt><dd>${describeTraffic(service, rules)}</dd>
         <dt>切换方式</dt><dd>

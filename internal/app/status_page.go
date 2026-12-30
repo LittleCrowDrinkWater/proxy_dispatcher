@@ -6,7 +6,6 @@ import (
 	"net"
 	"net/http"
 
-	"proxy_dispatcher/internal/settings"
 	"proxy_dispatcher/internal/status"
 	"proxy_dispatcher/internal/web"
 )
@@ -68,18 +67,9 @@ func (dispatcher *Dispatcher) publish(snapshot status.Snapshot) {
 	snapshot.Sources = dispatcher.describeSources()
 	snapshot.IsSourceOrderCustom = len(dispatcher.sourceOrder.order) > 0
 	dispatcher.published.Store(&snapshot)
-}
-
-func (dispatcher *Dispatcher) describeSources() []status.Source {
-	types := make(map[string]settings.SourceType)
-	for _, configured := range dispatcher.settings.Sources {
-		types[configured.Name] = configured.Type
+	if err := dispatcher.events.save(snapshot.Events); err != nil {
+		dispatcher.logger.Warn("the switch records will not survive a restart", "error", err)
 	}
-	var described []status.Source
-	for _, name := range dispatcher.sourceOrder.displayed() {
-		described = append(described, status.Source{Name: name, Type: string(types[name])})
-	}
-	return described
 }
 
 func (dispatcher *Dispatcher) Snapshot() status.Snapshot {
@@ -91,5 +81,6 @@ func (dispatcher *Dispatcher) Snapshot() status.Snapshot {
 	snapshot.SystemProxy = dispatcher.systemProxy.State()
 	snapshot.ListenPortConflict, snapshot.PageConflict = dispatcher.listenConflict.Load(), dispatcher.pageConflict
 	snapshot.Tun = dispatcher.describeTun()
+	snapshot.Speeds = dispatcher.speeds.current()
 	return snapshot
 }

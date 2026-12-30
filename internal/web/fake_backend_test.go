@@ -71,6 +71,10 @@ func (fake *fakeBackend) SavePreferences(_ context.Context, values settings.Pref
 	return fake.record("ports %d and %d", values.ListenPort, values.WebPort)
 }
 
+func (fake *fakeBackend) MeasureSpeed(_ context.Context, outletName string) error {
+	return fake.record("measure %s", outletName)
+}
+
 func (fake *fakeBackend) ResetPreferences(context.Context) error {
 	return fake.record("reset settings")
 }
@@ -101,6 +105,22 @@ func (fake *fakeBackend) ReleaseOutlet(_ context.Context, service string) error 
 
 func (fake *fakeBackend) SetSourceOrder(_ context.Context, order []string) error {
 	return fake.record("order %s", strings.Join(order, " "))
+}
+
+func (fake *fakeBackend) AddSource(_ context.Context, added settings.AddedSource, services []string) error {
+	return fake.record("add source %s %s %s for %s", added.Name, added.Kind, added.Value, strings.Join(services, " "))
+}
+
+func (fake *fakeBackend) ChangeSource(_ context.Context, name, value string) error {
+	return fake.record("change source %s to %s", name, value)
+}
+
+func (fake *fakeBackend) UpdateSource(_ context.Context, name string) error {
+	return fake.record("update source %s", name)
+}
+
+func (fake *fakeBackend) DeleteSource(_ context.Context, name string) error {
+	return fake.record("delete source %s", name)
 }
 
 func (fake *fakeBackend) SetSystemProxy(_ context.Context, isOn bool) error {

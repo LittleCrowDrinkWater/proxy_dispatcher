@@ -81,7 +81,14 @@ func (dispatcher *Dispatcher) SavePreferences(ctx context.Context, values settin
 			dispatcher.coreChange.Unlock()
 		}
 	}()
-	next, err := dispatcher.preferences.configured.WithPreferences(values)
+	sources, err := loadSources(dispatcher.sourcesPath(), dispatcher.preferences.configured.Sources)
+	if err != nil {
+		return err
+	}
+	// 端口也不能和页面上添加的来源冲突
+	complete := *dispatcher.preferences.configured
+	complete.Sources = sources.list()
+	next, err := complete.WithPreferences(values)
 	if err != nil {
 		return err
 	}

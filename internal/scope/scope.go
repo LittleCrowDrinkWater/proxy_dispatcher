@@ -13,6 +13,11 @@ type Scope struct {
 	Sources map[string]SourceScope `json:"sources"`
 }
 
+// IsEmpty 表示什么都没有调整。
+func (scope Scope) IsEmpty() bool {
+	return scope.Direct == DirectAsConfigured && len(scope.Sources) == 0
+}
+
 // IsValid 只检查写法，不检查有没有节点符合。
 func (scope Scope) IsValid() bool {
 	for _, source := range scope.Sources {
@@ -23,17 +28,21 @@ func (scope Scope) IsValid() bool {
 	return scope.Direct.isKnown()
 }
 
-// Selectors 生成调度用的选择器。sources 是配置里的全部来源，按配置的顺序。
+// Selectors 生成调度用的选择器。sources 是全部来源，服务自己的配置里排过先后的以它为准。
 //
-// configured 是配置里的选择器，用于这里没有提到的来源：它们是保存之后才加进配置的。
+// configured 是配置里的选择器，用于这里没有提到的来源：它们没有调整过，或者是保存之后才加进配置的。
 // isRegionLimited 表示服务包含 Claude，不支持的地区不论怎么设置都不使用。
 func (scope Scope) Selectors(sources []string, configured Selection, isRegionLimited bool) Selection {
 	var selection Selection
 	direct := outlet.Selector{Source: outlet.DirectName}
-	if scope.Direct == DirectFirst {
+	directUse := scope.Direct
+	if directUse == DirectAsConfigured {
+		directUse = configured.directUse()
+	}
+	if directUse == DirectFirst {
 		selection.Automatic = append(selection.Automatic, direct)
 	}
-	for _, name := range sources {
+	for _, name := range configured.arrange(sources) {
 		source, isSet := scope.Sources[name]
 		if !isSet {
 			selection.Automatic = append(selection.Automatic, configured.of(name).Automatic...)
@@ -50,7 +59,7 @@ func (scope Scope) Selectors(sources []string, configured Selection, isRegionLim
 		selection.Automatic = append(selection.Automatic, outlet.Selector{Source: name, Filter: func(candidate outlet.Outlet) bool { return useOf(candidate) != UseNever }})
 		selection.Manual = append(selection.Manual, outlet.Selector{Source: name, Filter: func(candidate outlet.Outlet) bool { return useOf(candidate) == UseManual }})
 	}
-	switch scope.Direct {
+	switch directUse {
 	case DirectLast:
 		selection.Automatic = append(selection.Automatic, direct)
 	case DirectManual:

@@ -56,6 +56,7 @@ func New(core Core, inspector Inspector, registry *outlet.Registry, services []s
 		options:   options,
 		logger:    logger,
 		tracker:   schedule.NewTracker(),
+		events:    slices.Clone(options.Events),
 		coverage:  newSiteCoverage(),
 		now:       time.Now,
 		wait:      wait,

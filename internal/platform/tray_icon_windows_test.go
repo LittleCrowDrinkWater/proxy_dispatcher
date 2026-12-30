@@ -57,3 +57,9 @@ func TestTrayClicksOpenThePageOnce(test *testing.T) {
 		test.Errorf("the keyboard and the right button must work too, got %d", clicks)
 	}
 }
+
+// 编号重复时这里编译不过。重复的编号会让窗口把一个消息当成另一个，例如发通知时关掉图标。
+var _ = map[uintptr]string{
+	messageCreate: "create", messageClose: "close", messageContextMenu: "context menu", messageTimer: "timer",
+	messageTray: "tray", messageHide: "hide", messageShut: "shut", messageNotify: "notify",
+}

@@ -14,7 +14,7 @@ import (
 // sourceOrderStore 保存用户在页面上调整过的来源顺序。
 type sourceOrderStore struct {
 	path string
-	// configured 是配置里的全部来源，按配置的顺序
+	// configured 是全部来源，配置里的在前，页面上添加的在后
 	configured []string
 	// order 为空表示没有调整过，否则包含全部来源
 	order []string
@@ -54,6 +54,12 @@ func (store *sourceOrderStore) complete(saved []string) []string {
 		}
 	}
 	return order
+}
+
+// setSources 在增减来源之后调用，调整过的顺序保留。
+func (store *sourceOrderStore) setSources(names []string) {
+	store.configured = names
+	store.order = store.complete(store.order)
 }
 
 // accepts 要求每个来源恰好出现一次，或者为空。页面打开期间配置可能已经改过。

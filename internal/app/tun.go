@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -175,6 +176,9 @@ func (dispatcher *Dispatcher) giveUpTun(reason error) error {
 }
 
 func (dispatcher *Dispatcher) launchCore(ctx context.Context) (coreProcess, error) {
+	if err := archiveCoreLog(dispatcher.options.LogPath, filepath.Join(dispatcher.settings.DataDir, LogDirectory)); err != nil {
+		dispatcher.logger.Warn("the previous core log was not kept", "error", err)
+	}
 	if !dispatcher.tun.isOn() {
 		process, err := mihomo.StartProcess(dispatcher.options)
 		if err != nil {

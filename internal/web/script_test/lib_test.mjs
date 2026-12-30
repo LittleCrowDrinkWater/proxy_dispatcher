@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { withSpeeds } from "../static/lib/connections.js";
 import { bytes } from "../static/lib/format.js";
@@ -7,7 +8,8 @@ import { canSetRule, decodeTarget, describeTraffic, encodeTarget, rulesOf, sortR
 import { changedFields, explainFailure, formOf, preferenceProblems, readForm } from "../static/lib/preferences.js";
 import { countryTitle } from "../static/lib/regions.js";
 import { changeOf, countUses, groupByRegion, nodeUse, renameProblem, serviceProblems, useOf, withNode, withRegion, withWholeSource } from "../static/lib/service_scope.js";
-import { describeOrder, describeSource, moved } from "../static/lib/sources.js";
+import { describeSpeed } from "../static/lib/outlets.js";
+import { describeOrder, describeSource, describeSubscription, moved, sourceKinds, sourceProblems, suggestName } from "../static/lib/sources.js";
 import { speedScale } from "../static/lib/speed_scale.js";
 import { collectNotices, describeOverall, describeSystemProxy, describeTun } from "../static/lib/summary.js";
 
@@ -160,6 +162,38 @@ test("a folded source tells how many nodes respond and who uses them", () => {
   assert.equal(describeSource(outlets, new Map([["ninja/a", ["claude", "global"]], ["ninja/b", ["global"]]])), "3 个节点，2 个有响应 · claude、global 正在使用");
   assert.equal(describeSource([outlets[1]], new Map()), "1 个节点，1 个有响应");
   assert.equal(describeSource([], new Map()), "没有读到节点");
+});
+
+test("a subscription tells its traffic, expiry and failed updates", () => {
+  const now = new Date(2026, 11, 30, 12);
+  const usage = { used_bytes: 3 * 1024 ** 3, total_bytes: 100 * 1024 ** 3, expires_at: new Date(2027, 0, 31, 8).toISOString() };
+  assert.equal(describeSubscription({ kind: "address", usage, failure: "" }, now), "流量已用 3.00 GB，共 100 GB · 2027 年 1 月 31 日到期");
+  assert.equal(describeSubscription({ kind: "address", usage: { ...usage, expires_at: new Date(2026, 10, 1).toISOString(), total_bytes: 0 }, failure: "" }, now), "流量已用 3.00 GB · 已在 2026 年 11 月 1 日到期");
+  assert.match(describeSubscription({ kind: "address", usage: null, updated_at: new Date().toISOString(), failure: "server_refused" }), /^0 秒前更新 · 更新失败，继续使用原来的节点：服务器没有给出订阅/);
+  assert.equal(describeSubscription({ kind: "file", usage: null, updated_at: now.toISOString(), failure: "" }), "");
+  assert.equal(describeSubscription({ kind: "client", usage: null, failure: "" }), "");
+});
+
+test("speeds keep one decimal only when they are slow", () => {
+  const measured_at = new Date(Date.now() - 180000).toISOString();
+  assert.equal(describeSpeed({ bits_per_second: 38400000, measured_at }), "网速 38 Mbps · 3 分钟前");
+  assert.equal(describeSpeed({ bits_per_second: 940000, measured_at }), "网速 0.9 Mbps · 3 分钟前");
+  assert.equal(describeSpeed(undefined), "网速没有测过");
+});
+
+test("suggested names are not taken", () => {
+  assert.equal(suggestName("address", []), "airport");
+  assert.equal(suggestName("file", [{ name: "Airport" }, { name: "airport2" }]), "airport3");
+  assert.equal(suggestName("local_proxy", [{ name: "airport" }]), "client");
+});
+
+test("every problem of a source is explained", () => {
+  const declared = readFileSync(new URL("../../settings/problem.go", import.meta.url), "utf8").split("添加和更新来源时的问题")[1];
+  const codes = [...declared.matchAll(/Problem\s*=\s*"(\w+)"/g)].map(([, code]) => code);
+  assert.ok(codes.length > 10);
+  assert.deepEqual(codes.filter((code) => !sourceProblems[code]), []);
+  const kinds = [...readFileSync(new URL("../../settings/source_kind.go", import.meta.url), "utf8").matchAll(/SourceKind\s*=\s*"(\w+)"/g)].map(([, kind]) => kind);
+  assert.deepEqual(kinds.filter((kind) => kind !== "client").sort(), Object.keys(sourceKinds).sort());
 });
 
 test("rules are suggested from what a connection shows", () => {

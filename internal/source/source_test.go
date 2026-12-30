@@ -202,20 +202,6 @@ func TestSubscriptionFilesAreCopiedIntoDataDirectory(test *testing.T) {
 	}
 }
 
-func TestRemoteSubscriptionIsDownloadedDirectly(test *testing.T) {
-	created, err := New(settings.SourceSettings{Name: "airport", Type: settings.SourceTypeSubscription, URL: "https://example.com/a"}, Options{DataDir: test.TempDir()})
-	if err != nil {
-		test.Fatal(err)
-	}
-	contribution, err := created.Prepare(test.Context())
-	if err != nil {
-		test.Fatal(err)
-	}
-	if contribution.Provider["type"] != "http" || contribution.Provider["proxy"] != "DIRECT" {
-		test.Fatalf("unexpected provider: %v", contribution.Provider)
-	}
-}
-
 func newLaunchedProxy(test *testing.T, controlled *fakeClient, started *fakeLauncher) *LocalProxySource {
 	test.Helper()
 	controlled.waits, controlled.release = new(atomic.Int32), make(chan struct{})

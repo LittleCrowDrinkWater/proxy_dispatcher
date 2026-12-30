@@ -20,7 +20,8 @@ import (
 // 页面只使用自带的文件，不加载任何外部资源。换了页面端口之后，要等本机的新地址能打开再跳转，所以允许连接本机的其他端口
 const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' http://127.0.0.1:*; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
-const requestLimit = 64 << 10
+// 粘贴的节点链接可能有几百条
+const requestLimit = 1 << 20
 
 //go:embed static
 var staticFiles embed.FS
@@ -85,6 +86,14 @@ func addChangingRoutes(routes *http.ServeMux, backend Backend) {
 	routes.HandleFunc("DELETE /api/services/{service}/outlet", func(writer http.ResponseWriter, request *http.Request) {
 		answer(writer, backend.ReleaseOutlet(request.Context(), request.PathValue("service")))
 	})
+	routes.HandleFunc("POST /api/speed", func(writer http.ResponseWriter, request *http.Request) {
+		var body struct {
+			Outlet string `json:"outlet"`
+		}
+		if decode(writer, request, &body) {
+			answer(writer, backend.MeasureSpeed(request.Context(), body.Outlet))
+		}
+	})
 	routes.HandleFunc("PUT /api/source_order", func(writer http.ResponseWriter, request *http.Request) {
 		var body struct {
 			Sources []string `json:"sources"`
@@ -92,6 +101,31 @@ func addChangingRoutes(routes *http.ServeMux, backend Backend) {
 		if decode(writer, request, &body) {
 			answer(writer, backend.SetSourceOrder(request.Context(), body.Sources))
 		}
+	})
+	routes.HandleFunc("PUT /api/sources/{source}", func(writer http.ResponseWriter, request *http.Request) {
+		var body struct {
+			Kind     settings.SourceKind `json:"kind"`
+			Value    string              `json:"value"`
+			Services []string            `json:"services"`
+		}
+		if decode(writer, request, &body) {
+			added := settings.AddedSource{Name: request.PathValue("source"), Kind: body.Kind, Value: body.Value}
+			answer(writer, backend.AddSource(request.Context(), added, body.Services))
+		}
+	})
+	routes.HandleFunc("PUT /api/sources/{source}/value", func(writer http.ResponseWriter, request *http.Request) {
+		var body struct {
+			Value string `json:"value"`
+		}
+		if decode(writer, request, &body) {
+			answer(writer, backend.ChangeSource(request.Context(), request.PathValue("source"), body.Value))
+		}
+	})
+	routes.HandleFunc("POST /api/sources/{source}/update", func(writer http.ResponseWriter, request *http.Request) {
+		answer(writer, backend.UpdateSource(request.Context(), request.PathValue("source")))
+	})
+	routes.HandleFunc("DELETE /api/sources/{source}", func(writer http.ResponseWriter, request *http.Request) {
+		answer(writer, backend.DeleteSource(request.Context(), request.PathValue("source")))
 	})
 	routes.HandleFunc("PUT /api/page_rules", func(writer http.ResponseWriter, request *http.Request) {
 		var rule routing.Rule
@@ -204,8 +238,10 @@ func answer(writer http.ResponseWriter, err error) {
 		writer.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, status.ErrInvalidAddress):
 		http.Error(writer, err.Error(), http.StatusBadRequest)
-	case errors.Is(err, status.ErrUnknownService):
+	case errors.Is(err, status.ErrUnknownService), errors.Is(err, status.ErrUnknownOutlet):
 		http.Error(writer, err.Error(), http.StatusNotFound)
+	case errors.Is(err, status.ErrSpeedUnknown):
+		http.Error(writer, err.Error(), http.StatusBadGateway)
 	case errors.Is(err, status.ErrElevationRefused):
 		http.Error(writer, err.Error(), http.StatusForbidden)
 	case errors.Is(err, status.ErrOutletNotAllowed), errors.Is(err, status.ErrTunConflict), errors.Is(err, status.ErrSourcesChanged):

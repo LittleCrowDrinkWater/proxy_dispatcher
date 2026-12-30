@@ -50,6 +50,7 @@ export function OutletPicker({ snapshot, service, refresh, hasFocus, onEdit, onC
           <button type="button" aria-pressed=${!regions.has(region)} onClick=${() => setRegion("")}>全部地区</button>
           ${[...regions].map(([title, count]) => html`<button key=${title} type="button" aria-pressed=${title === region} onClick=${() => setRegion(title)}>${countryTitle(title)} ${count}</button>`)}
         </div>`}
+      <span class="muted">测一次网速约用 5 MB 流量，结果不影响自动选择。</span>
     </div>
     ${visible.length === 0 && html`<p class="card empty">${available.length === 0 ? "没有可以使用的出口。" : "没有符合条件的出口。"}</p>`}
     ${groupBySource(visible, service).map(([source, outlets]) => html`
@@ -57,7 +58,7 @@ export function OutletPicker({ snapshot, service, refresh, hasFocus, onEdit, onC
         <h2 class="source_title">${sourceTitle(source)} <span class="muted">${outlets.length} 个</span></h2>
         <div class="outlets">
           ${outlets.sort(compareOutlets(service ? new Set([service.current]) : users)).map((outlet) => html`
-            <${OutletCard} key=${outlet.name} outlet=${outlet} badges=${describeUse(outlet)}
+            <${OutletCard} key=${outlet.name} outlet=${outlet} speed=${snapshot.speeds?.[outlet.name]} refresh=${refresh} badges=${describeUse(outlet)}
               isCurrent=${service ? outlet.name === service.current : users.has(outlet.name)}
               isDisabled=${pending !== "" || (service?.is_pinned && outlet.name === service.current)}
               onChoose=${service && ((name) => act(name, () => selectOutlet(service.name, name)))} />`)}
