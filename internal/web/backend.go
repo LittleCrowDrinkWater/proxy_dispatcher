@@ -70,6 +70,10 @@ type Backend interface {
 	CheckPrivacy(ctx context.Context) (status.PrivacyReport, error)
 	// DescribeAddresses 说明每个 IP 在哪里，不访问网络
 	DescribeAddresses(addresses []string) ([]status.AddressRegion, error)
+	// LatestRelease 查询 GitHub 上最新的版本
+	LatestRelease(ctx context.Context) (status.Release, error)
+	// StartUpdate 在后台更新到指定的版本，进度在 Program 里
+	StartUpdate(version string) error
 	// Exit 结束程序，马上返回，不等收尾完成
 	Exit()
 	// SetSystemProxy 让系统代理指向本程序，或者恢复原来的设置

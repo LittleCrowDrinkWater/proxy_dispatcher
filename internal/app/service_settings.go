@@ -34,6 +34,9 @@ func (dispatcher *Dispatcher) ServiceSettings() ([]status.ServiceSettings, error
 			IsScopeCustom:  change.Scope != nil,
 			IsAdded:        !dispatcher.services.isConfigured(service.Name),
 		}
+		if problem := deletionProblem(service); problem != nil {
+			item.DeletionProblem = problem.Error()
+		}
 		if change.Scope != nil {
 			// 用户设置过的原样返回，包括现在没有节点的地区
 			for source, saved := range change.Scope.Sources {
@@ -93,14 +96,22 @@ func (dispatcher *Dispatcher) updateRuleTargets(ctx context.Context) error {
 	return dispatcher.pageRules.apply(ctx, dispatcher.controller)
 }
 
-// AddService 添加一个服务，由页面上的规则决定哪些流量使用它。
+// AddService 添加一个服务，由页面上的规则决定哪些流量使用它。名称和删除过的服务相同时，恢复配置文件里的那个。
 func (dispatcher *Dispatcher) AddService(ctx context.Context, name string) error {
 	name = strings.TrimSpace(name)
 	return dispatcher.execute(ctx, func(ctx context.Context) error {
 		if err := dispatcher.services.checkName(name); err != nil {
 			return err
 		}
-		if err := dispatcher.replaceServices(ctx, dispatcher.services.withAdded(name), dispatcher.pageRules.list()); err != nil {
+		var updated savedServices
+		removed := dispatcher.services.removed()
+		if index := slices.IndexFunc(removed, func(service string) bool { return strings.EqualFold(service, name) }); index >= 0 {
+			name = removed[index]
+			updated = dispatcher.services.current().withRestored(name)
+		} else {
+			updated = dispatcher.services.withAdded(name)
+		}
+		if err := dispatcher.replaceServices(ctx, updated, dispatcher.pageRules.list()); err != nil {
 			return errors.Join(err, dispatcher.monitor.Reapply(context.WithoutCancel(ctx)))
 		}
 		if err := dispatcher.monitor.Reapply(ctx); err != nil {
@@ -135,16 +146,16 @@ func (dispatcher *Dispatcher) RenameService(ctx context.Context, name, renamed s
 	})
 }
 
-// DeleteService 删除在页面上添加的服务。指向它的规则保留但不再生效，那些流量按其他规则处理。
+// DeleteService 删除一个服务。指向它的规则保留但不再生效，那些流量按其他规则处理。
 func (dispatcher *Dispatcher) DeleteService(ctx context.Context, name string) error {
 	return dispatcher.execute(ctx, func(ctx context.Context) error {
-		if err := dispatcher.services.checkAdded(name); err != nil {
+		if err := dispatcher.services.checkDeletion(name); err != nil {
 			return err
 		}
 		if err := dispatcher.monitor.Suspend(ctx, name); err != nil {
 			return err
 		}
-		if err := dispatcher.replaceServices(ctx, dispatcher.services.current().without(name), dispatcher.pageRules.list()); err != nil {
+		if err := dispatcher.replaceServices(ctx, dispatcher.services.without(name), dispatcher.pageRules.list()); err != nil {
 			return errors.Join(err, dispatcher.monitor.Reapply(context.WithoutCancel(ctx)))
 		}
 		dispatcher.logger.Info("deleted a service", "service", name)

@@ -44,7 +44,7 @@ export function OverviewPage({ snapshot, isConnected, traffic, refresh }) {
       <h2>服务</h2>
       ${services.length > 0 && html`<button type="button" class="button" aria-haspopup="dialog" onClick=${() => open("new")}>添加服务</button>`}
     </div>
-    ${opened.dialog === "new" && html`<${NewService} refresh=${refresh} onAdded=${(name) => open("edit", name)} onClose=${close} />`}
+    ${opened.dialog === "new" && html`<${NewService} removed=${snapshot?.removed_services ?? []} refresh=${refresh} onAdded=${(name) => open("edit", name)} onClose=${close} />`}
     <div class="services">
       ${services.length === 0 && html`<p class="card empty">${snapshot?.listen_port_conflict ? "代理端口空出来之后才会启动。" : "正在读取节点并启动代理，通常需要十几秒。"}</p>`}
       ${services.map((service) => html`<${ServiceCard} key=${service.name} service=${service} rules=${rules} outlets=${outlets} snapshot=${snapshot} usage=${usages.get(service.name)} refresh=${refresh} onSwitch=${() => open("switch", service.name)} onEdit=${() => open("edit", service.name)} />`)}

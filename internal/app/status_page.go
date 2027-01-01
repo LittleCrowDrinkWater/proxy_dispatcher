@@ -69,6 +69,7 @@ func (dispatcher *Dispatcher) publish(snapshot status.Snapshot) {
 	snapshot.CoreVersion = dispatcher.coreVersion
 	snapshot.ActiveTunSources = dispatcher.activeTunSources()
 	snapshot.Sources = dispatcher.describeSources()
+	snapshot.RemovedServices = dispatcher.services.removed()
 	snapshot.IsSourceOrderCustom = len(dispatcher.sourceOrder.order) > 0
 	dispatcher.published.Store(&snapshot)
 	if err := dispatcher.events.save(snapshot.Events); err != nil {
@@ -81,6 +82,7 @@ func (dispatcher *Dispatcher) Snapshot() status.Snapshot {
 	if published := dispatcher.published.Load(); published != nil {
 		snapshot = *published
 	}
+	snapshot.Version = dispatcher.installation.Version
 	// 用户和其他程序随时可能改动系统代理或打开自己的 TUN，所以每次都重新读取
 	snapshot.SystemProxy = dispatcher.systemProxy.State()
 	snapshot.ListenPortConflict, snapshot.PageConflict = dispatcher.listenConflict.Load(), dispatcher.pageConflict

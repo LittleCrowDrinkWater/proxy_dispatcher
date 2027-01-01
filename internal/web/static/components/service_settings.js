@@ -2,7 +2,7 @@ import { html, useState } from "../vendor/htm_preact.js";
 import { changeService, deleteService, renameService } from "../lib/api.js";
 import { useData } from "../lib/polling.js";
 import { rulesOf } from "../lib/page_rules.js";
-import { changeOf, countUses, directUses, renameProblem } from "../lib/service_scope.js";
+import { changeOf, countUses, deletionLabel, directUses, renameProblem, serviceProblems } from "../lib/service_scope.js";
 import { ConfirmButton } from "./buttons.js";
 import { Dialog } from "./dialog.js";
 import { ScopeTable } from "./scope_table.js";
@@ -53,7 +53,7 @@ export function ServiceSettings({ name, snapshot, refresh, onClose, onRename, on
     <button type="button" class="button button_quiet" disabled=${isBusy} onClick=${onClose}>${isUnsaved ? "不保存" : "关闭"}</button>
     <div class="dialog_extra">
       ${isCustom && html`<button type="button" class="button button_quiet" disabled=${isBusy} onClick=${() => run(() => changeService(name, {}), onClose)}>${settings.is_added ? "恢复成和默认服务一样" : "恢复 config.yaml 里的"}</button>`}
-      ${settings.is_added && html`<${ConfirmButton} label="删除服务" confirmLabel=${ruleCount > 0 ? `再点一次删除，指向它的 ${ruleCount} 条规则会失效` : "再点一次删除"} isDisabled=${isBusy} onConfirm=${() => run(() => deleteService(name), onDelete)} />`}
+      ${settings.deletion_problem ? html`<span class="muted">${serviceProblems[settings.deletion_problem]}</span>` : html`<${ConfirmButton} label="删除服务" confirmLabel=${deletionLabel(settings, ruleCount)} isDisabled=${isBusy} onConfirm=${() => run(() => deleteService(name), onDelete)} />`}
     </div>
     ${problem && html`<p role="alert">${problem}</p>`}
     ${isLeaving && isUnsaved && html`<p role="alert">有改动还没有保存，请选择「保存」或「不保存」。</p>`}`;

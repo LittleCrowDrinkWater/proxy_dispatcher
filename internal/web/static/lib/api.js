@@ -3,6 +3,7 @@ import { preferenceProblems } from "./preferences.js";
 import { changeOf, serviceProblems } from "./service_scope.js";
 import { sourceProblems } from "./sources.js";
 import { transferProblems } from "./transfer.js";
+import { updateProblems } from "./update.js";
 
 const problems = {
   400: "地址不对，请输入完整的网址。",
@@ -148,6 +149,16 @@ export async function checkPrivacy() {
 export async function describeAddresses(addresses) {
   const { response, problem } = await send("POST", "api/address_regions", { addresses });
   return { regions: problem ? [] : await response.json(), problem };
+}
+
+// 经过代理和直连各等二十秒
+export async function findLatestRelease() {
+  const { response, problem } = await send("POST", "api/latest_release", undefined, { timeout: 45000, known: updateProblems });
+  return { release: problem ? null : await response.json(), problem };
+}
+
+export function startUpdate(version) {
+  return change("POST", "api/update", { version }, { known: updateProblems });
 }
 
 export function exitProgram() {

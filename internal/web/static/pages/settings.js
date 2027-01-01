@@ -63,7 +63,7 @@ export function SettingsPage({ parameter, isRestarting, onRestart }) {
     <${PageHead} title="设置" summary=${hasFile ? "在这里改过的优先于 config.yaml，没改过的继续跟随它。" : "改过的设置在更新程序之后仍然保留。"} />
     ${parameter === "moved" && html`<p class="notice" role="status"><${Mark} tone="good" />页面已经换到这个地址，收藏过的网址要跟着改。</p>`}
     ${failure && html`<p class="notice" role="alert"><${Mark} tone="warning" />保存过的设置没有使用。${explainFailure(failure)}</p>`}
-    <${Program} isRestarting=${isRestarting} />
+    <${Program} isRestarting=${isRestarting} onRestart=${onRestart} />
     <${ConfigurationTransfer} isRestarting=${isRestarting} onRestart=${onRestart} />
     <form class="settings" onSubmit=${save}>
       <section class="card" aria-labelledby="ports_title">

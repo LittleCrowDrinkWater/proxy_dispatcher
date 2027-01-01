@@ -31,6 +31,7 @@ import (
 	"proxy_dispatcher/internal/source"
 	"proxy_dispatcher/internal/status"
 	"proxy_dispatcher/internal/systemproxy"
+	"proxy_dispatcher/internal/updater"
 	"proxy_dispatcher/internal/web"
 )
 
@@ -91,6 +92,10 @@ type Dispatcher struct {
 	// coreChange 保证切换 TUN 和修改设置不会同时进行，它们都要重新启动内核
 	coreChange  sync.Mutex
 	preferences *preferenceStore
+	// installation 和 updateOrigin 用来更新本程序
+	installation updater.Installation
+	updateOrigin updater.Origin
+	updates      *updateTask
 	// newConfigPath 是导入设置时新建配置文件的位置，只在现在没有配置文件时使用
 	newConfigPath string
 	// stop 结束 Run，并说明原因
@@ -162,6 +167,9 @@ func newDispatcher(configured *settings.Settings, logger *slog.Logger) *Dispatch
 		isTunUp:            func() bool { return platform.AdapterIsUp(mihomo.TunAdapterName) },
 		tunResumeDelay:     tunResumeDelay,
 		newConfigPath:      newConfigPath,
+		installation:       newInstallation(configured),
+		updateOrigin:       updater.GitHub,
+		updates:            newUpdateTask(),
 		commands:           make(chan command),
 		interrupts:         make(chan struct{}, 1),
 		suspicions:         make(chan string, 1),
@@ -181,6 +189,7 @@ func (dispatcher *Dispatcher) Check(ctx context.Context) error {
 func (dispatcher *Dispatcher) Run(ctx context.Context) error {
 	ctx, dispatcher.stop = context.WithCancelCause(ctx)
 	defer dispatcher.stop(nil)
+	go dispatcher.performUpdates(ctx)
 	if err := dispatcher.run(ctx); err != nil {
 		return err
 	}

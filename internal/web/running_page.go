@@ -36,31 +36,37 @@ func ForgetPage(dataDir string) {
 }
 
 // FindPage 返回使用这个数据目录的程序现在的页面网址，程序没有运行时返回假。
+func FindPage(ctx context.Context, dataDir string) (string, bool) {
+	address, _, isRunning := FindRunning(ctx, dataDir)
+	return address, isRunning
+}
+
+// FindRunning 和 FindPage 一样，另外返回程序现在的状态。
 //
 // 异常退出会留下过时的记录，那个端口之后可能被别的程序使用，所以要核对启动时间。
-func FindPage(ctx context.Context, dataDir string) (string, bool) {
+func FindRunning(ctx context.Context, dataDir string) (string, status.Snapshot, bool) {
+	var snapshot status.Snapshot
 	content, err := os.ReadFile(filepath.Join(dataDir, runningPageFile))
 	if err != nil {
-		return "", false
+		return "", snapshot, false
 	}
 	var recorded runningPage
 	if err := json.Unmarshal(content, &recorded); err != nil {
-		return "", false
+		return "", snapshot, false
 	}
 	ctx, cancel := context.WithTimeout(ctx, runningPageTimeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, recorded.Address+"/api/status", nil)
 	if err != nil {
-		return "", false
+		return "", snapshot, false
 	}
 	response, err := (&http.Client{Transport: &http.Transport{DisableKeepAlives: true}}).Do(request)
 	if err != nil {
-		return "", false
+		return "", snapshot, false
 	}
 	defer response.Body.Close()
-	var snapshot status.Snapshot
 	if response.StatusCode != http.StatusOK || json.NewDecoder(response.Body).Decode(&snapshot) != nil {
-		return "", false
+		return "", snapshot, false
 	}
-	return recorded.Address, snapshot.StartedAt.Equal(recorded.StartedAt)
+	return recorded.Address, snapshot, snapshot.StartedAt.Equal(recorded.StartedAt)
 }

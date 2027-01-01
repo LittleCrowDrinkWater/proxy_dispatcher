@@ -10,14 +10,14 @@ import (
 	"proxy_dispatcher/internal/settings"
 	"proxy_dispatcher/internal/starter"
 	"proxy_dispatcher/internal/status"
-	"proxy_dispatcher/internal/version"
+	"proxy_dispatcher/internal/updater"
 )
 
 var errExitRequested = errors.New("the user asked to exit on the page")
 
 // Program 返回版本和开机启动的状态。
 func (dispatcher *Dispatcher) Program() (status.Program, error) {
-	described := status.Program{Version: version.Current()}
+	described := status.Program{Version: dispatcher.installation.Version, IsUpdatable: updater.IsRelease(dispatcher.installation.Version), Update: dispatcher.describeUpdate()}
 	expected, err := dispatcher.autostartArguments()
 	if err != nil {
 		return described, err

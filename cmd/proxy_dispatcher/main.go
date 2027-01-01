@@ -22,6 +22,7 @@ import (
 	"proxy_dispatcher/internal/platform"
 	"proxy_dispatcher/internal/settings"
 	"proxy_dispatcher/internal/starter"
+	"proxy_dispatcher/internal/updater"
 	"proxy_dispatcher/internal/version"
 )
 
@@ -52,6 +53,9 @@ func execute(ctx context.Context, arguments []string) error {
 	}
 	if browserpolicy.IsSubcommand(arguments) {
 		return browserpolicy.RunSubcommand(arguments)
+	}
+	if len(arguments) == 2 && arguments[0] == updater.Subcommand {
+		return updater.RunSubcommand(arguments[1])
 	}
 	if len(arguments) == 0 {
 		return start(ctx, nil)

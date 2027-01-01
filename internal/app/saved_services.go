@@ -9,12 +9,14 @@ import (
 
 // savedServices 是用户在页面上对服务的全部调整，保存在磁盘上。
 type savedServices struct {
-	Added   []string                `json:"added"`
+	Added []string `json:"added"`
+	// Removed 是配置文件里有、但用户在页面上删除了的服务
+	Removed []string                `json:"removed,omitempty"`
 	Changes map[string]scope.Change `json:"changes"`
 }
 
 func (saved savedServices) clone() savedServices {
-	cloned := savedServices{Added: slices.Clone(saved.Added), Changes: maps.Clone(saved.Changes)}
+	cloned := savedServices{Added: slices.Clone(saved.Added), Removed: slices.Clone(saved.Removed), Changes: maps.Clone(saved.Changes)}
 	if cloned.Changes == nil {
 		cloned.Changes = make(map[string]scope.Change)
 	}
@@ -74,5 +76,11 @@ func (saved savedServices) withRenamed(name, renamed string) savedServices {
 func (saved savedServices) without(name string) savedServices {
 	updated := saved.withChange(name, scope.Change{})
 	updated.Added = slices.DeleteFunc(updated.Added, func(added string) bool { return added == name })
+	return updated
+}
+
+func (saved savedServices) withRestored(name string) savedServices {
+	updated := saved.clone()
+	updated.Removed = slices.DeleteFunc(updated.Removed, func(removed string) bool { return removed == name })
 	return updated
 }

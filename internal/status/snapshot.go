@@ -4,6 +4,8 @@ import "time"
 
 // Snapshot 是某一时刻的完整状态，发布之后不再修改。
 type Snapshot struct {
+	// Version 是本程序的版本号。它变了说明程序更新过，页面要重新加载
+	Version    string    `json:"version"`
 	Phase      Phase     `json:"phase"`
 	ListenPort int       `json:"listen_port"`
 	StartedAt  time.Time `json:"started_at"`
@@ -22,7 +24,9 @@ type Snapshot struct {
 	// ActiveTunSources 是 TUN 正开着、会截走直连流量的来源，它们会影响直连对照
 	ActiveTunSources []string  `json:"active_tun_sources"`
 	Services         []Service `json:"services"`
-	Outlets          []Outlet  `json:"outlets"`
+	// RemovedServices 是配置文件里有、但用户在页面上删除了的服务，可以恢复
+	RemovedServices []string `json:"removed_services"`
+	Outlets         []Outlet `json:"outlets"`
 	// Sources 按优先顺序排列
 	Sources []Source `json:"sources"`
 	// IsSourceOrderCustom 为假表示用户没有调整过，各服务使用配置里自己的顺序

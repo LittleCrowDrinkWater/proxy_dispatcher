@@ -127,6 +127,19 @@ func addChangingRoutes(routes *http.ServeMux, backend Backend) {
 			answerWith(writer, regions, err)
 		}
 	})
+	// 查询会访问 GitHub，所以也不用 GET
+	routes.HandleFunc("POST /api/latest_release", func(writer http.ResponseWriter, request *http.Request) {
+		release, err := backend.LatestRelease(request.Context())
+		answerWith(writer, release, err)
+	})
+	routes.HandleFunc("POST /api/update", func(writer http.ResponseWriter, request *http.Request) {
+		var body struct {
+			Version string `json:"version"`
+		}
+		if decode(writer, request, &body) {
+			answer(writer, backend.StartUpdate(body.Version))
+		}
+	})
 	routes.HandleFunc("POST /api/exit", func(writer http.ResponseWriter, _ *http.Request) {
 		backend.Exit()
 		answer(writer, nil)
@@ -294,6 +307,10 @@ func answer(writer http.ResponseWriter, err error) {
 		return
 	}
 	if problem, isSettingsProblem := errors.AsType[settings.Problem](err); isSettingsProblem {
+		http.Error(writer, string(problem), http.StatusUnprocessableEntity)
+		return
+	}
+	if problem, isUpdateProblem := errors.AsType[status.UpdateProblem](err); isUpdateProblem {
 		http.Error(writer, string(problem), http.StatusUnprocessableEntity)
 		return
 	}

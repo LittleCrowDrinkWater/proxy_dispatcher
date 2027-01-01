@@ -25,7 +25,7 @@ export function OutletsPage({ snapshot, parameter, refresh }) {
       <${Segments} label="服务" options=${tabs} value=${service?.name ?? everything} onChange=${open} />
       ${services.length > 0 && html`<button type="button" class="button button_quiet" aria-haspopup="dialog" onClick=${() => setOpened("new")}>添加服务</button>`}
     </div>
-    ${opened === "new" && html`<${NewService} refresh=${refresh} onAdded=${(name) => { open(name); setOpened("settings"); }} onClose=${() => setOpened("")} />`}
+    ${opened === "new" && html`<${NewService} removed=${snapshot?.removed_services ?? []} refresh=${refresh} onAdded=${(name) => { open(name); setOpened("settings"); }} onClose=${() => setOpened("")} />`}
     ${service && opened === "settings" && html`<${ServiceSettings} key=${service.name} name=${service.name} snapshot=${snapshot} refresh=${refresh} onClose=${() => setOpened("")} onRename=${(name) => { setOpened(""); open(name); }} onDelete=${() => { setOpened(""); open(""); }} />`}
     <${OutletPicker} snapshot=${snapshot} service=${service} refresh=${refresh} onEdit=${() => setOpened("settings")} />
     <${ControlDetails} control=${snapshot?.control} />`;

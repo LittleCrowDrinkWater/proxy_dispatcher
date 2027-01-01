@@ -1,18 +1,24 @@
-import { html, useState } from "../vendor/htm_preact.js";
+import { html, useEffect, useState } from "../vendor/htm_preact.js";
 import { exitProgram, setAutostart } from "../lib/api.js";
 import { useData } from "../lib/polling.js";
-import { describeAutostart, describeVersion } from "../lib/program.js";
+import { describeAutostart } from "../lib/program.js";
+import { isUpdating } from "../lib/update.js";
 import { Dialog } from "./dialog.js";
 import { Setting } from "./setting.js";
+import { UpdateRow } from "./update_row.js";
 
 // Program 是关于程序自己的设置，点了就生效，不需要保存
-export function Program({ isRestarting }) {
-  const { data, refresh } = useData("api/program", 5000, !isRestarting);
+export function Program({ isRestarting, onRestart }) {
+  const [interval, setInterval] = useState(5000);
+  const { data, refresh } = useData("api/program", interval, !isRestarting);
   const [isBusy, setIsBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [isExiting, setIsExiting] = useState(false);
+  const isBeingUpdated = Boolean(data && isUpdating(data.update));
+  // 更新时要及时看到进度，换上新版本之前的那一步只有一两秒
+  useEffect(() => setInterval(isBeingUpdated ? 500 : 5000), [isBeingUpdated]);
   if (!data) return null;
-  const { version, autostart } = data;
+  const { autostart } = data;
   const isOn = autostart.state === "on";
   const toggle = async () => {
     setIsBusy(true);
@@ -28,7 +34,8 @@ export function Program({ isRestarting }) {
           <button type="button" id="autostart" role="switch" class="switch" aria-checked=${isOn} aria-describedby="autostart_note" disabled=${isBusy || isRestarting} onClick=${toggle}></button>
         <//>`}
       ${problem && html`<p role="alert">${problem}</p>`}
-      <${Setting} name="exit" title="退出程序" note=${`正在运行的版本：${describeVersion(version)}。更新时要先退出，再替换文件。`}>
+      <${UpdateRow} program=${data} refresh=${refresh} isRestarting=${isRestarting} onReplacing=${() => onRestart(Number(location.port))} />
+      <${Setting} name="exit" title="退出程序" note="代理会停止，系统代理和 TUN 恢复原样。">
         <button type="button" id="exit" class="button" aria-haspopup="dialog" aria-describedby="exit_note" disabled=${isRestarting} onClick=${() => setIsExiting(true)}>退出…</button>
       <//>
       ${isExiting && html`<${ExitDialog} onClose=${() => setIsExiting(false)} />`}

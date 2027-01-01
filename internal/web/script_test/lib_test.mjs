@@ -9,11 +9,12 @@ import { changedFields, explainFailure, formOf, preferenceProblems, readForm } f
 import { describeDNS, describeExit, describeLocation, describeProtection, describeTimeZone, describeWebRTC } from "../static/lib/privacy.js";
 import { describeAutostart, describeVersion } from "../static/lib/program.js";
 import { countryTitle } from "../static/lib/regions.js";
-import { changeOf, countUses, groupByRegion, nodeUse, renameProblem, serviceProblems, useOf, withNode, withRegion, withWholeSource } from "../static/lib/service_scope.js";
+import { changeOf, countUses, deletionLabel, groupByRegion, nodeUse, renameProblem, serviceProblems, useOf, withNode, withRegion, withWholeSource } from "../static/lib/service_scope.js";
 import { describeSpeed } from "../static/lib/outlets.js";
 import { describeOrder, describeSource, describeSubscription, moved, sourceKinds, sourceProblems, suggestName } from "../static/lib/sources.js";
 import { speedScale } from "../static/lib/speed_scale.js";
 import { describeReport, readTransfer, transferFileName, transferProblems } from "../static/lib/transfer.js";
+import { describeFailure, describeProgress, updateProblems } from "../static/lib/update.js";
 import { collectNotices, describeOverall, describeSystemProxy, describeTun } from "../static/lib/summary.js";
 
 test("unknown country codes are shown as they are", () => {
@@ -386,4 +387,29 @@ test("files of other computers are checked before they are sent", () => {
   assert.equal(parts.length, 3);
   assert.match(parts[0], /^ninja /);
   assert.match(parts[1], /^airport /);
+});
+
+test("deleting a service says what is lost", () => {
+  assert.equal(deletionLabel({ is_added: true }, 0), "再点一次删除");
+  assert.equal(deletionLabel({ is_added: true }, 2), "再点一次删除，指向它的 2 条规则会失效");
+  assert.match(deletionLabel({ is_added: false }, 0), /恢复$/);
+});
+
+test("every step and problem of an update is explained", () => {
+  const declared = readFileSync(new URL("../../status/update_problem.go", import.meta.url), "utf8");
+  const codes = [...declared.matchAll(/UpdateProblem\s*=\s*"(\w+)"/g)].map(([, code]) => code);
+  assert.deepEqual(codes.sort(), Object.keys(updateProblems).sort());
+  const update = { stage: "downloading", version: "v1.3.0", received: 1048576, total: 31457280 };
+  assert.match(describeProgress(update), /1(\.0+)? MB \/ 30(\.0+)? MB/);
+  assert.doesNotMatch(describeProgress({ ...update, total: -1 }), /\//);
+  for (const stage of ["checking", "replacing"]) assert.match(describeProgress({ ...update, stage }), /v1\.3\.0/);
+  assert.equal(describeFailure({ problem: "", version: "" }), "");
+  assert.match(describeFailure({ problem: "update_damaged", version: "v1.3.0" }), /^更新到 v1\.3\.0 没有成功/);
+});
+
+test("every problem of a service is explained", () => {
+  const declared = readFileSync(new URL("../../scope/problem.go", import.meta.url), "utf8");
+  const codes = [...declared.matchAll(/Problem\s*=\s*"(\w+)"/g)].map(([, code]) => code);
+  assert.ok(codes.length > 5);
+  assert.deepEqual(codes.filter((code) => !serviceProblems[code]), []);
 });

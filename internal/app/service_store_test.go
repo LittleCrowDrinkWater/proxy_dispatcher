@@ -203,3 +203,38 @@ func TestRefusedServicesAreRolledBack(test *testing.T) {
 		test.Errorf("the rules follow the refused name after a restart, %v", err)
 	}
 }
+
+func TestConfiguredServicesCanBeDeleted(test *testing.T) {
+	path := filepath.Join(test.TempDir(), "services.json")
+	configured := newServiceSettings("")
+	configured.Services = append(configured.Services, settings.ServiceSettings{Name: "work", Match: []string{"work.test"}, Policy: settings.PolicySticky, Outlets: []string{"direct"}})
+	store, err := loadServices(path, configured)
+	if err != nil {
+		test.Fatal(err)
+	}
+	for name, expected := range map[string]error{"work": nil, "global": scope.ProblemDefault, "claude": scope.ProblemRegionLimited, "games": status.ErrUnknownService} {
+		if err := store.checkDeletion(name); !errors.Is(err, expected) {
+			test.Errorf("%s: expected %v, got %v", name, expected, err)
+		}
+	}
+	if err := store.save(store.withAdded("video")); err != nil {
+		test.Fatal(err)
+	}
+	if err := store.save(store.without("work")); err != nil {
+		test.Fatal(err)
+	}
+	if err := store.checkRename("video", "Work"); !errors.Is(err, scope.ProblemNameTaken) {
+		test.Errorf("the name of a deleted service must stay reserved, got %v", err)
+	}
+	if err := store.checkDeletion("work"); !errors.Is(err, status.ErrUnknownService) {
+		test.Errorf("a service is deleted only once, got %v", err)
+	}
+	// 后来在配置文件里把它改成了负责 Claude 的服务
+	configured.Services[2].Match = []string{"claude.ai"}
+	if store, err = loadServices(path, configured); err != nil {
+		test.Fatal(err)
+	}
+	if _, exists := store.find("work"); !exists || len(store.removed()) != 0 {
+		test.Error("a service that checks regions must not stay deleted")
+	}
+}

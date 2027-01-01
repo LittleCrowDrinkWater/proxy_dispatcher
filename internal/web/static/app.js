@@ -1,4 +1,4 @@
-import { html, render, useEffect, useState } from "./vendor/htm_preact.js";
+import { html, render, useEffect, useRef, useState } from "./vendor/htm_preact.js";
 import { Sidebar } from "./components/sidebar.js";
 import { Mark } from "./components/state_mark.js";
 import { useData } from "./lib/polling.js";
@@ -27,6 +27,7 @@ function App() {
   const { data: snapshot, isFailing, refresh } = useData("api/status", 2000);
   const { data: traffic } = useData("api/traffic", 1000);
   const { isRestarting, begin } = useRestart(snapshot, !isFailing);
+  useReloadAfterUpdate(snapshot?.version);
   const [name, title, Page] = pages.find(([candidate]) => candidate === page) ?? pages[0];
   useEffect(() => {
     document.title = `${title} · 代理调度`;
@@ -40,11 +41,23 @@ function App() {
     </main>`;
 }
 
+// 程序更新之后，已经打开的页面还在使用旧版本的脚本
+function useReloadAfterUpdate(version) {
+  const loaded = useRef("");
+  useEffect(() => {
+    if (!version) return;
+    if (loaded.current && loaded.current !== version) location.reload();
+    loaded.current = version;
+  }, [version]);
+}
+
 function useRoute() {
   const [route, setRoute] = useState(parseRoute());
   useEffect(() => {
     const update = () => setRoute(parseRoute());
     addEventListener("hashchange", update);
+    // 开始监听之前，地址可能已经变了
+    update();
     return () => removeEventListener("hashchange", update);
   }, []);
   return route;

@@ -122,6 +122,44 @@ func TestServicesAreChangedOnThePage(test *testing.T) {
 	stop()
 }
 
+func TestConfiguredServiceIsDeletedAndRestored(test *testing.T) {
+	test.Parallel()
+	configured := newIntegrationSettings(test)
+	ports, err := allocatePorts(1)
+	if err != nil {
+		test.Fatal(err)
+	}
+	configured.WebPort = ports[0]
+	_, firstSource := startFakeClient(test, "first")
+	_, secondSource := startFakeClient(test, "second")
+	configured.Sources = []settings.SourceSettings{firstSource, secondSource}
+	configured.Services = []settings.ServiceSettings{
+		{Name: "work", Match: []string{"work.test"}, Policy: settings.PolicySticky, Outlets: []string{"first"}},
+		{Name: "global", Match: []string{settings.DefaultMatch}, Policy: settings.PolicySticky, Outlets: []string{"second"}},
+	}
+	stop := startDispatcher(test, configured)
+	uses := func(client string) func() bool {
+		return func() bool { return fetch(test, configured, "work.test") == client && isOperable(test, configured) }
+	}
+	waitUntil(test, "the service is used", uses("first"))
+	send(test, configured, http.MethodPut, "services/work/settings", onlySecond, http.StatusNoContent)
+	send(test, configured, http.MethodDelete, "services/work", "", http.StatusNoContent)
+	waitUntil(test, "the default service is used", uses("second"))
+	stop()
+	stop = startDispatcher(test, configured)
+	waitUntil(test, "the service stays deleted after a restart", uses("second"))
+	snapshot := fetchStatus(test, configured)
+	if len(snapshot.Services) != 1 || !slices.Equal(snapshot.RemovedServices, []string{"work"}) {
+		test.Errorf("unexpected services %+v, removed %v", snapshot.Services, snapshot.RemovedServices)
+	}
+	send(test, configured, http.MethodPut, "services/Work", "", http.StatusNoContent)
+	waitUntil(test, "the restored service uses its configured client", uses("first"))
+	if snapshot := fetchStatus(test, configured); len(snapshot.Services) != 2 || len(snapshot.RemovedServices) != 0 {
+		test.Errorf("unexpected services %+v, removed %v", snapshot.Services, snapshot.RemovedServices)
+	}
+	stop()
+}
+
 func TestClaudeRuleStopsWhenItsServiceMayUseDirect(test *testing.T) {
 	test.Parallel()
 	configured := newIntegrationSettings(test)

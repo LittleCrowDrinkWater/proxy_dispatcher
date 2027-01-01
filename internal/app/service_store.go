@@ -70,17 +70,30 @@ func (store *serviceStore) restore(content []byte) bool {
 
 // list 返回全部服务，页面上添加的排在最后。它们没有自己的网站，由页面上的规则指定，其余和默认服务一样。
 func (store *serviceStore) list() []settings.ServiceSettings {
-	services := slices.Clone(store.configured)
+	removed := store.removed()
+	services := slices.DeleteFunc(slices.Clone(store.configured), func(service settings.ServiceSettings) bool { return slices.Contains(removed, service.Name) })
 	defaultIndex := slices.IndexFunc(services, settings.ServiceSettings.IsDefault)
 	for _, name := range store.current().Added {
 		// 后来在配置文件里写了同名的服务，以配置文件为准
-		if defaultIndex >= 0 && !isTaken(services, name) {
+		if defaultIndex >= 0 && !isTaken(services, name) && !isTaken(store.configured, name) {
 			added := services[defaultIndex]
 			added.Name, added.Match = name, nil
 			services = append(services, added)
 		}
 	}
 	return services
+}
+
+// removed 返回配置文件里有、但在页面上删除了的服务。配置文件后来改过，使它变得不能删除时，以配置文件为准。
+func (store *serviceStore) removed() []string {
+	var names []string
+	saved := store.current()
+	for _, service := range store.configured {
+		if slices.Contains(saved.Removed, service.Name) && deletionProblem(service) == nil {
+			names = append(names, service.Name)
+		}
+	}
+	return names
 }
 
 func (store *serviceStore) find(name string) (settings.ServiceSettings, bool) {
@@ -133,23 +146,44 @@ func (store *serviceStore) checkName(name string) error {
 	return nil
 }
 
-// checkAdded 确认服务是在页面上添加的，只有这样的才能改名和删除。
-func (store *serviceStore) checkAdded(name string) error {
-	if store.isConfigured(name) {
-		return scope.ProblemConfigured
-	}
-	if _, exists := store.find(name); !exists {
+func (store *serviceStore) checkDeletion(name string) error {
+	service, exists := store.find(name)
+	if !exists {
 		return status.ErrUnknownService
+	}
+	return deletionProblem(service)
+}
+
+// deletionProblem 说明服务为什么不能删除。删除负责 Claude 的服务之后，那些流量会改用默认服务，它不检查地区。
+func deletionProblem(service settings.ServiceSettings) error {
+	switch {
+	case service.IsDefault():
+		return scope.ProblemDefault
+	case isRegionLimited(service):
+		return scope.ProblemRegionLimited
 	}
 	return nil
 }
 
+// checkRename 只允许改在页面上添加的服务。配置文件里删除过的服务以后可能恢复，所以它的名称也不能用。
 func (store *serviceStore) checkRename(name, renamed string) error {
-	if err := store.checkAdded(name); err != nil {
-		return err
+	if _, exists := store.find(name); !exists {
+		return status.ErrUnknownService
+	}
+	if store.isConfigured(name) {
+		return scope.ProblemConfigured
 	}
 	others := slices.DeleteFunc(store.list(), func(service settings.ServiceSettings) bool { return service.Name == name })
-	return checkName(others, renamed)
+	return checkName(append(others, store.configured...), renamed)
+}
+
+// without 删除一个服务。配置文件里的只记下来，不改那个文件。
+func (store *serviceStore) without(name string) savedServices {
+	updated := store.current().without(name)
+	if store.isConfigured(name) {
+		updated.Removed = append(updated.Removed, name)
+	}
+	return updated
 }
 
 // withAdded 让新的服务从默认服务现在的设置开始，加上就能使用。

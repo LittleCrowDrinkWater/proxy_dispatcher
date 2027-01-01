@@ -10,8 +10,12 @@ const (
 	ProblemNameInvalid      Problem = "name_invalid"
 	ProblemNameTaken        Problem = "name_taken"
 	ProblemTooManyServices  Problem = "too_many_services"
-	// ProblemConfigured 表示服务写在配置文件里，不能在页面上删除
+	// ProblemConfigured 表示服务写在配置文件里，不能在页面上改名
 	ProblemConfigured Problem = "service_configured"
+	// ProblemDefault 表示没有其他规则匹配的流量都使用这个服务，不能删除
+	ProblemDefault Problem = "service_default"
+	// ProblemRegionLimited 表示 Claude 的地区检查由这个服务负责，不能删除
+	ProblemRegionLimited Problem = "service_region_limited"
 )
 
 func (problem Problem) Error() string {

@@ -141,6 +141,14 @@ func (fake *fakeBackend) SetAutostart(isOn bool) error {
 	return fake.record("autostart %t", isOn)
 }
 
+func (fake *fakeBackend) LatestRelease(context.Context) (status.Release, error) {
+	return status.Release{Version: "v1.3.0", IsNewer: true}, fake.record("look for a new version")
+}
+
+func (fake *fakeBackend) StartUpdate(version string) error {
+	return fake.record("update to %s", version)
+}
+
 func (fake *fakeBackend) Exit() {
 	_ = fake.record("exit")
 }
