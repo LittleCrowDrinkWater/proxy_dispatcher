@@ -322,6 +322,10 @@ dialog fieldset label { display: flex; align-items: baseline; gap: 8px; overflow
 .setting:last-child { padding-bottom: 0; border-bottom: 0; }
 .setting > div:first-child { flex: 1 1 320px; min-width: 0; }
 .setting label { font-weight: 500; }
+.setting_controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.setting_result { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0; }
+.setting_result .mark { margin-top: 4px; }
+.setting_result p { margin: 0 0 4px; overflow-wrap: anywhere; }
 .setting_original { color: var(--accent_text); overflow-wrap: anywhere; }
 .setting input[type="text"] { width: 110px; }
 .setting input.setting_long { width: 320px; max-width: 100%; }

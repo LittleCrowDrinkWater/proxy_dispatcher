@@ -13,6 +13,7 @@ import { changeOf, countUses, groupByRegion, nodeUse, renameProblem, serviceProb
 import { describeSpeed } from "../static/lib/outlets.js";
 import { describeOrder, describeSource, describeSubscription, moved, sourceKinds, sourceProblems, suggestName } from "../static/lib/sources.js";
 import { speedScale } from "../static/lib/speed_scale.js";
+import { describeReport, readTransfer, transferFileName, transferProblems } from "../static/lib/transfer.js";
 import { collectNotices, describeOverall, describeSystemProxy, describeTun } from "../static/lib/summary.js";
 
 test("unknown country codes are shown as they are", () => {
@@ -210,8 +211,12 @@ test("suggested names are not taken", () => {
 });
 
 test("every problem of a source is explained", () => {
-  const declared = readFileSync(new URL("../../settings/problem.go", import.meta.url), "utf8").split("添加和更新来源时的问题")[1];
-  const codes = [...declared.matchAll(/Problem\s*=\s*"(\w+)"/g)].map(([, code]) => code);
+  const declared = readFileSync(new URL("../../settings/problem.go", import.meta.url), "utf8");
+  const codesOf = (text) => [...text.matchAll(/Problem\s*=\s*"(\w+)"/g)].map(([, code]) => code);
+  const [forSources, forTransfers] = declared.split("添加和更新来源时的问题")[1].split("导入其他电脑的设置时的问题");
+  const codes = codesOf(forSources);
+  assert.equal(codesOf(forTransfers).length, 2);
+  assert.deepEqual(codesOf(declared).filter((code) => !transferProblems[code]), []);
   assert.ok(codes.length > 10);
   assert.deepEqual(codes.filter((code) => !sourceProblems[code]), []);
   const kinds = [...readFileSync(new URL("../../settings/source_kind.go", import.meta.url), "utf8").matchAll(/SourceKind\s*=\s*"(\w+)"/g)].map(([, kind]) => kind);
@@ -363,4 +368,22 @@ test("the browser protection explains what the user has to do", () => {
   assert.equal(describeProtection("on", false).tone, "good");
   assert.equal(describeProtection("managed", false).tone, "warning");
   assert.match(describeProtection("off", false).note, /真实的 IP/);
+});
+
+test("files of other computers are checked before they are sent", () => {
+  const now = new Date("2027-01-01T12:00:00Z");
+  const file = { format: "proxy_dispatcher_configuration_1", expires_at: "2027-01-01T12:00:01Z" };
+  assert.deepEqual(readTransfer(JSON.stringify(file), now), { file, problem: "" });
+  for (const text of ["", "text", "null", "[]", '{"format":"other"}']) {
+    assert.equal(readTransfer(text, now).problem, transferProblems.transfer_invalid, text);
+  }
+  for (const expiresAt of ["2027-01-01T12:00:00Z", "", undefined, "text"]) {
+    assert.equal(readTransfer(JSON.stringify({ ...file, expires_at: expiresAt }), now).problem, transferProblems.transfer_expired);
+  }
+  assert.match(transferFileName("2027-01-01T12:00:00Z"), /^proxy_dispatcher_2027010[12]_\d{4}\.json$/);
+  assert.deepEqual(describeReport({ static_sources: [], program_sources: [], backup_directory: "" }), []);
+  const parts = describeReport({ static_sources: ["airport"], program_sources: ["ninja"], backup_directory: "D:\\backup" });
+  assert.equal(parts.length, 3);
+  assert.match(parts[0], /^ninja /);
+  assert.match(parts[1], /^airport /);
 });

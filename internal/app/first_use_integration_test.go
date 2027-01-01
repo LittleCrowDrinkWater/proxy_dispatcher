@@ -29,7 +29,7 @@ func TestFirstUseWithoutConfigurationFile(test *testing.T) {
 	starts := 0
 	go func() {
 		defer close(finished)
-		finished <- RunWithRestarts(test.Context(), func() *Dispatcher {
+		finished <- RunWithRestarts(test.Context(), configured, func(configured *settings.Settings) *Dispatcher {
 			starts++
 			dispatcher := newTestDispatcher(test, configured)
 			dispatcher.systemProxy = newTestSystemProxy(memory, dispatcher.settings)

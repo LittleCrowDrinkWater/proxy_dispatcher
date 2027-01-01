@@ -2,11 +2,13 @@ package web
 
 import (
 	"context"
+	"time"
 
 	"proxy_dispatcher/internal/routing"
 	"proxy_dispatcher/internal/scope"
 	"proxy_dispatcher/internal/settings"
 	"proxy_dispatcher/internal/status"
+	"proxy_dispatcher/internal/transfer"
 )
 
 // Backend 是页面背后的调度程序。
@@ -56,6 +58,10 @@ type Backend interface {
 	SavePreferences(ctx context.Context, values settings.Preferences) error
 	// ResetPreferences 恢复配置文件里的设置
 	ResetPreferences(ctx context.Context) error
+	// ExportConfiguration 返回能在其他电脑上使用的全部设置，超过 validity 之后不能再导入
+	ExportConfiguration(validity time.Duration) (transfer.File, error)
+	// ImportConfiguration 用其他电脑导出的设置取代现在的，然后重新启动代理
+	ImportConfiguration(ctx context.Context, file transfer.File) (status.ImportReport, error)
 	// SetAutostart 打开或关闭登录时自动启动
 	SetAutostart(isOn bool) error
 	// SetBrowserProtection 禁止或允许浏览器的网页通话功能绕过代理，每次都会等用户在 Windows 的提示里授权

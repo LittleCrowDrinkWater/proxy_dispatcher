@@ -42,6 +42,13 @@ const (
 	ProblemSourceNeeded Problem = "source_needed"
 )
 
+// 以下是导入其他电脑的设置时的问题。
+const (
+	// ProblemTransferInvalid 表示文件不是本程序导出的，内容有问题，或者来自更新的版本
+	ProblemTransferInvalid Problem = "transfer_invalid"
+	ProblemTransferExpired Problem = "transfer_expired"
+)
+
 func (problem Problem) Error() string {
 	return string(problem)
 }

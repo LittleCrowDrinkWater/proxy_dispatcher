@@ -72,7 +72,7 @@ func execute(ctx context.Context, arguments []string) error {
 	}
 	if arguments[0] == "run" {
 		logger := newLogger(loaded.DataDir)
-		err := run(ctx, func() *app.Dispatcher { return app.NewDispatcher(loaded, logger) }, logger)
+		err := run(ctx, loaded, logger)
 		if err != nil {
 			logger.Error("stopped", "reason", err)
 		}
@@ -118,7 +118,7 @@ func newLogger(dataDir string) *slog.Logger {
 // run 在注销、关机和其他程序请求退出时也等收尾完成，否则重新开机后系统代理仍指向没有运行的程序，浏览器打不开网页。
 //
 // 本程序最先收尾退出，关机较慢时可能又被启动工具拉起来。这时再启动其他客户端，它会被强行结束，来不及恢复系统 DNS。
-func run(ctx context.Context, create func() *app.Dispatcher, logger *slog.Logger) error {
+func run(ctx context.Context, loaded *settings.Settings, logger *slog.Logger) error {
 	if platform.IsSessionEnding() {
 		return app.ErrSessionEnding
 	}
@@ -137,5 +137,5 @@ func run(ctx context.Context, create func() *app.Dispatcher, logger *slog.Logger
 	if err != nil {
 		logger.Warn("cannot watch for exit requests, turn off the system proxy before shutting down", "error", err)
 	}
-	return app.RunWithRestarts(ctx, create)
+	return app.RunWithRestarts(ctx, loaded, func(configured *settings.Settings) *app.Dispatcher { return app.NewDispatcher(configured, logger) })
 }

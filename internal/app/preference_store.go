@@ -47,18 +47,27 @@ func loadPreferences(path string, configured *settings.Settings) *preferenceStor
 
 // save 在下次启动时生效。
 func (store *preferenceStore) save(values settings.Preferences) error {
-	changed, err := differences(values, store.configured.Preferences())
+	content, err := encodePreferences(values, store.configured.Preferences())
 	if err != nil {
-		return fmt.Errorf("encode the settings: %w", err)
-	}
-	content, err := json.MarshalIndent(changed, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encode the settings: %w", err)
+		return err
 	}
 	if err := platform.ReplaceFile(store.path, content); err != nil {
 		return fmt.Errorf("save the settings: %w", err)
 	}
 	return nil
+}
+
+// encodePreferences 只保留和 original 不同的部分。
+func encodePreferences(values, original settings.Preferences) ([]byte, error) {
+	changed, err := differences(values, original)
+	if err != nil {
+		return nil, fmt.Errorf("encode the settings: %w", err)
+	}
+	content, err := json.MarshalIndent(changed, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("encode the settings: %w", err)
+	}
+	return content, nil
 }
 
 func differences(values, original settings.Preferences) (map[string]json.RawMessage, error) {

@@ -1,4 +1,5 @@
 import { html, useState } from "../vendor/htm_preact.js";
+import { ConfigurationTransfer } from "../components/configuration_transfer.js";
 import { PageHead } from "../components/page_head.js";
 import { Program } from "../components/program.js";
 import { Setting } from "../components/setting.js";
@@ -63,6 +64,7 @@ export function SettingsPage({ parameter, isRestarting, onRestart }) {
     ${parameter === "moved" && html`<p class="notice" role="status"><${Mark} tone="good" />页面已经换到这个地址，收藏过的网址要跟着改。</p>`}
     ${failure && html`<p class="notice" role="alert"><${Mark} tone="warning" />保存过的设置没有使用。${explainFailure(failure)}</p>`}
     <${Program} isRestarting=${isRestarting} />
+    <${ConfigurationTransfer} isRestarting=${isRestarting} onRestart=${onRestart} />
     <form class="settings" onSubmit=${save}>
       <section class="card" aria-labelledby="ports_title">
         <h2 id="ports_title">端口</h2>

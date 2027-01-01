@@ -2,6 +2,7 @@ import { ruleProblems } from "./page_rules.js";
 import { preferenceProblems } from "./preferences.js";
 import { changeOf, serviceProblems } from "./service_scope.js";
 import { sourceProblems } from "./sources.js";
+import { transferProblems } from "./transfer.js";
 
 const problems = {
   400: "地址不对，请输入完整的网址。",
@@ -100,6 +101,17 @@ export function savePreferences(values) {
 
 export function resetPreferences() {
   return change("DELETE", "api/preferences", undefined, { timeout: 180000, known: preferenceProblems });
+}
+
+export async function exportConfiguration(hours) {
+  const { response, problem } = await send("POST", "api/configuration_export", { valid_hours: hours }, { known: transferProblems });
+  return { file: problem ? null : await response.json(), problem };
+}
+
+// 和保存设置一样要先试一遍
+export async function importConfiguration(file) {
+  const { response, problem } = await send("POST", "api/configuration_import", file, { timeout: 180000, known: transferProblems });
+  return { report: problem ? null : await response.json(), problem };
 }
 
 // 同时点了几个时依次测量，所以时间放得很宽

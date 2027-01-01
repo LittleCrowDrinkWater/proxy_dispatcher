@@ -50,6 +50,11 @@ func Load(path string) (*Settings, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read settings: %w", err)
 	}
+	return Parse(content, path)
+}
+
+// Parse 和 Load 一样，只是内容还没有写进 path 指向的文件。
+func Parse(content []byte, path string) (*Settings, error) {
 	absolutePath, err := filepath.Abs(path)
 	if err != nil {
 		return nil, fmt.Errorf("resolve settings path: %w", err)

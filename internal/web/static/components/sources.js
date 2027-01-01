@@ -44,7 +44,8 @@ export function Sources({ snapshot, refresh }) {
       ${problem && html`<p role="alert">${problem}</p>`}
       ${names.length === 0 && html`
         <p>还没有来源。粘贴机场的订阅地址或节点链接，或者填电脑上其他代理软件的端口，添加之后代理才能使用。</p>
-        <div class="card_actions"><button type="button" class="button button_main" aria-haspopup="dialog" onClick=${() => setOpened({ dialog: "new", source: "" })}>添加第一个来源</button></div>`}
+        <div class="card_actions"><button type="button" class="button button_main" aria-haspopup="dialog" onClick=${() => setOpened({ dialog: "new", source: "" })}>添加第一个来源</button></div>
+        <p class="muted">在另一台电脑上用过的话，可以在那边的设置页导出，再到<a href="#/settings">这里的设置页</a>导入。</p>`}
       ${names.length > 0 && html`<ol class=${`sources ${hasButtons ? "sources_managed" : ""}`}>
         ${sources.map((source, index) => html`
           <li key=${source.name}>

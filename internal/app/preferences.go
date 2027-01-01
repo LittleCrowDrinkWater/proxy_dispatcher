@@ -23,30 +23,35 @@ const (
 
 var errRestartRequested = errors.New("restarting to use the new settings")
 
-// RunWithRestarts 一直运行到 ctx 被取消。用户在页面上保存设置之后，用新的设置重新开始；新的设置启动不了时换回原来的。
-func RunWithRestarts(ctx context.Context, create func() *Dispatcher) error {
-	var former *settings.Preferences
+// RunWithRestarts 一直运行到 ctx 被取消。用户在页面上保存或导入设置之后，用新的设置重新开始；新的设置启动不了时换回原来的。
+func RunWithRestarts(ctx context.Context, configured *settings.Settings, create func(configured *settings.Settings) *Dispatcher) error {
+	// former 是换用新的设置之前的配置文件，undo 恢复那时的各个文件
+	former := configured
+	var undo func() error
 	var failure error
 	for {
-		dispatcher := create()
+		dispatcher := create(configured)
 		if failure != nil {
 			dispatcher.preferences.failure = failure
 		}
 		err := dispatcher.Run(ctx)
 		if errors.Is(err, errRestartRequested) {
-			former, failure = new(dispatcher.settings.Preferences()), nil
+			former, undo, failure = configured, dispatcher.restart.undo, nil
+			if next := dispatcher.restart.configured; next != nil {
+				configured = next
+			}
 			continue
 		}
 		// 已经正常运行过，说明问题不在设置
-		if err == nil || former == nil || dispatcher.isReady() || ctx.Err() != nil {
+		if err == nil || undo == nil || dispatcher.isReady() || ctx.Err() != nil {
 			return err
 		}
 		failure = fmt.Errorf("the new settings do not work, the former ones are used again: %w", err)
 		dispatcher.logger.Error("cannot start with the new settings, using the former ones again", "error", err)
-		if err := dispatcher.preferences.save(*former); err != nil {
+		if err := undo(); err != nil {
 			return errors.Join(failure, err)
 		}
-		former = nil
+		configured, undo = former, nil
 	}
 }
 
@@ -99,10 +104,12 @@ func (dispatcher *Dispatcher) SavePreferences(ctx context.Context, values settin
 	if err := dispatcher.rehearse(context.WithoutCancel(ctx), next); err != nil {
 		return err
 	}
+	former := dispatcher.settings.Preferences()
 	if err := dispatcher.preferences.save(values); err != nil {
 		return err
 	}
 	isRestarting = true
+	dispatcher.restart = restartPlan{undo: func() error { return dispatcher.preferences.save(former) }}
 	dispatcher.logger.Info("restarting to use the settings saved on the page")
 	dispatcher.stop(errRestartRequested)
 	return nil

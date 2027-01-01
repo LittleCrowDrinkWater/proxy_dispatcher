@@ -91,8 +91,12 @@ type Dispatcher struct {
 	// coreChange 保证切换 TUN 和修改设置不会同时进行，它们都要重新启动内核
 	coreChange  sync.Mutex
 	preferences *preferenceStore
+	// newConfigPath 是导入设置时新建配置文件的位置，只在现在没有配置文件时使用
+	newConfigPath string
 	// stop 结束 Run，并说明原因
 	stop context.CancelCauseFunc
+	// restart 在要求重新开始之前填好
+	restart restartPlan
 	// pagePort 是页面实际使用的端口，没有页面时为零
 	pagePort       int
 	pageConflict   *status.PortConflict
@@ -123,7 +127,7 @@ type Dispatcher struct {
 
 // NewDispatcher 使用配置文件里的设置，用户在页面上改过的部分以页面为准。
 func NewDispatcher(configured *settings.Settings, logger *slog.Logger) *Dispatcher {
-	preferences := loadPreferences(filepath.Join(configured.DataDir, "preferences.json"), configured)
+	preferences := loadPreferences(filepath.Join(configured.DataDir, preferencesFile), configured)
 	dispatcher := newDispatcher(preferences.effective, logger)
 	dispatcher.preferences = preferences
 	return dispatcher
@@ -133,6 +137,7 @@ func newDispatcher(configured *settings.Settings, logger *slog.Logger) *Dispatch
 	logs := activity.NewLogHistory()
 	// 失败时得到的安装不受支持，页面上会显示 TUN 不可用
 	installation, _ := elevation.NewInstallation(configured.DataDir, configured.Core.Path)
+	newConfigPath, _ := settings.BesideProgram()
 	return &Dispatcher{
 		settings:           configured,
 		logger:             slog.New(slog.NewMultiHandler(logger.Handler(), activity.NewLogHandler(logs))),
@@ -156,6 +161,7 @@ func newDispatcher(configured *settings.Settings, logger *slog.Logger) *Dispatch
 		findAdapter:        platform.FindDefaultAdapter,
 		isTunUp:            func() bool { return platform.AdapterIsUp(mihomo.TunAdapterName) },
 		tunResumeDelay:     tunResumeDelay,
+		newConfigPath:      newConfigPath,
 		commands:           make(chan command),
 		interrupts:         make(chan struct{}, 1),
 		suspicions:         make(chan string, 1),
@@ -321,7 +327,7 @@ func (dispatcher *Dispatcher) prepare(ctx context.Context) error {
 }
 
 func (dispatcher *Dispatcher) sourcesPath() string {
-	return filepath.Join(dispatcher.settings.DataDir, "sources.json")
+	return filepath.Join(dispatcher.settings.DataDir, addedSourcesFile)
 }
 
 // collectSources 准备好全部来源。页面上添加的来源不能用时只警告，否则页面打不开，也就没有地方可以删除它。

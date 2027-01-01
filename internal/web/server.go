@@ -15,6 +15,7 @@ import (
 	"proxy_dispatcher/internal/scope"
 	"proxy_dispatcher/internal/settings"
 	"proxy_dispatcher/internal/status"
+	"proxy_dispatcher/internal/transfer"
 )
 
 // 页面只使用自带的文件，不加载任何外部资源。换了页面端口之后，要等本机的新地址能打开再跳转，所以允许连接本机的其他端口
@@ -22,6 +23,9 @@ const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 
 
 // 粘贴的节点链接可能有几百条
 const requestLimit = 1 << 20
+
+// 导出的设置可能带有几份完整的订阅文件
+const transferLimit = 32 << 20
 
 //go:embed static
 var staticFiles embed.FS
@@ -209,6 +213,25 @@ func addChangingRoutes(routes *http.ServeMux, backend Backend) {
 	})
 	routes.HandleFunc("DELETE /api/preferences", func(writer http.ResponseWriter, request *http.Request) {
 		answer(writer, backend.ResetPreferences(request.Context()))
+	})
+	// 内容里有订阅地址，不能用 GET，否则会留在浏览器的历史记录里
+	routes.HandleFunc("POST /api/configuration_export", func(writer http.ResponseWriter, request *http.Request) {
+		var body struct {
+			ValidHours int `json:"valid_hours"`
+		}
+		if decode(writer, request, &body) {
+			file, err := backend.ExportConfiguration(time.Duration(body.ValidHours) * time.Hour)
+			answerWith(writer, file, err)
+		}
+	})
+	routes.HandleFunc("POST /api/configuration_import", func(writer http.ResponseWriter, request *http.Request) {
+		var file transfer.File
+		if err := json.NewDecoder(http.MaxBytesReader(writer, request.Body, transferLimit)).Decode(&file); err != nil {
+			answer(writer, settings.ProblemTransferInvalid)
+			return
+		}
+		report, err := backend.ImportConfiguration(request.Context(), file)
+		answerWith(writer, report, err)
 	})
 	routes.HandleFunc("PUT /api/system_proxy", changeSwitch(backend.SetSystemProxy))
 	routes.HandleFunc("PUT /api/tun", changeSwitch(backend.SetTun))

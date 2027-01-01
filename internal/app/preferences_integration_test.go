@@ -33,7 +33,7 @@ func startProgram(test *testing.T, configured *settings.Settings, program *resta
 	ctx, cancel := context.WithCancel(test.Context())
 	finished := make(chan error, 1)
 	go func() {
-		finished <- RunWithRestarts(ctx, func() *Dispatcher {
+		finished <- RunWithRestarts(ctx, configured, func(configured *settings.Settings) *Dispatcher {
 			dispatcher := newTestDispatcher(test, configured)
 			dispatcher.systemProxy = newTestSystemProxy(program.memory, dispatcher.settings)
 			if program.adjust != nil {

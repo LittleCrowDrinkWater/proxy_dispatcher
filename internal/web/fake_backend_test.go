@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"proxy_dispatcher/internal/routing"
 	"proxy_dispatcher/internal/scope"
 	"proxy_dispatcher/internal/settings"
 	"proxy_dispatcher/internal/status"
+	"proxy_dispatcher/internal/transfer"
 )
 
 // fakeBackend 记录收到的操作，并返回预先设定的错误。
@@ -125,6 +127,14 @@ func (fake *fakeBackend) DeleteSource(_ context.Context, name string) error {
 
 func (fake *fakeBackend) Program() (status.Program, error) {
 	return status.Program{Version: "v1.2.0", Autostart: status.Autostart{State: status.AutostartOff}}, fake.err
+}
+
+func (fake *fakeBackend) ExportConfiguration(validity time.Duration) (transfer.File, error) {
+	return transfer.File{Format: "example"}, fake.record("export for %s", validity)
+}
+
+func (fake *fakeBackend) ImportConfiguration(_ context.Context, file transfer.File) (status.ImportReport, error) {
+	return status.ImportReport{StaticSources: []string{"airport"}}, fake.record("import %s", file.Format)
 }
 
 func (fake *fakeBackend) SetAutostart(isOn bool) error {
