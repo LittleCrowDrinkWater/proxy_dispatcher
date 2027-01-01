@@ -286,6 +286,20 @@ func (dispatcher *Dispatcher) prepare(ctx context.Context) error {
 	// 用户可能把端口设在自动分配的范围里，此时它还没有打开
 	issuedPorts.Store(dispatcher.settings.ListenPort, struct{}{})
 	issuedPorts.Store(dispatcher.settings.WebPort, struct{}{})
+	// Ninja 2 离线或订阅新增节点时，尚未监听的端口也不能分给检测槽位或内核宿主。
+	for _, source := range dispatcher.settings.Sources {
+		if source.Client != settings.ClientNinja2 {
+			continue
+		}
+		for index := range settings.Ninja2MaxNodes {
+			issuedPorts.Store(settings.Ninja2FirstPort+index, struct{}{})
+		}
+		for _, address := range []string{source.Endpoint, source.ClientAddress} {
+			if endpoint, err := settings.ParseEndpoint(address); err == nil {
+				issuedPorts.Store(endpoint.Port, struct{}{})
+			}
+		}
+	}
 	slots := dispatcher.settings.ProbeSlots
 	ports, err := allocatePorts(slots + 2)
 	if err != nil {

@@ -12,8 +12,9 @@ import (
 )
 
 var (
-	namePattern   = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
-	domainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
+	namePattern        = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+	serviceNamePattern = regexp.MustCompile(`^[A-Za-z0-9_]+( [A-Za-z0-9_]+)*$`)
+	domainPattern      = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
 
 	// 这些名称已被 mihomo 或本程序占用，重名会让切换作用到错误的对象上
 	reservedNames    = []string{"direct", "reject", "default", "global", "pass", "compatible"}
@@ -128,13 +129,26 @@ func (settings *Settings) validateLocalProxy(source SourceSettings) error {
 	if source.Client == "" {
 		return nil
 	}
-	if source.Client != ClientNinja {
+	if source.Client != ClientNinja && source.Client != ClientNinja2 {
 		return fmt.Errorf("unknown client %q", source.Client)
 	}
 	// 节点端口只开放在本机，远程客户端即使列出节点也连不上
 	address, err := ParseEndpoint(source.ClientAddress)
 	if err != nil || address.Scheme != "http" || !address.IsLoopback() || !endpoint.IsLoopback() {
 		return errors.New("client requires client_address and endpoint to be on this computer, client_address must start with http://")
+	}
+	if source.Client == ClientNinja2 {
+		if source.ClientAddress != fmt.Sprintf("http://127.0.0.1:%d", address.Port) {
+			return errors.New("Ninja 2 client_address must be http://127.0.0.1:<port>")
+		}
+		if address.Port == endpoint.Port || address.Port == settings.ListenPort || address.Port == settings.WebPort || endpoint.Port == settings.WebPort {
+			return errors.New("Ninja 2 requires separate controller, proxy and dispatcher ports")
+		}
+		for _, port := range []int{address.Port, endpoint.Port, settings.ListenPort, settings.WebPort} {
+			if isNinja2Port(port) {
+				return errors.New("ports 28651-28778 are reserved for Ninja 2 nodes")
+			}
+		}
 	}
 	return validateExclude(source.Exclude)
 }
@@ -144,7 +158,7 @@ func IsSourceName(name string) bool {
 }
 
 func IsServiceName(name string) bool {
-	return namePattern.MatchString(name)
+	return serviceNamePattern.MatchString(name)
 }
 
 func (settings *Settings) validateServices() []error {
@@ -155,7 +169,7 @@ func (settings *Settings) validateServices() []error {
 	for _, service := range settings.Services {
 		report := func(err error) { problems = append(problems, fmt.Errorf("service %q: %w", service.Name, err)) }
 		if !IsServiceName(service.Name) {
-			report(errors.New("name may only contain letters, digits and underscores"))
+			report(errors.New("use letters, digits and underscores with single spaces between words"))
 		}
 		if _, exists := names[service.Name]; exists {
 			report(errors.New("name is used more than once"))

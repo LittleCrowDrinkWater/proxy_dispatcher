@@ -139,7 +139,7 @@ func TestUnusableFilesLeaveTheProgramAlone(test *testing.T) {
 	}
 	for expected, change := range map[settings.Problem]func(file *transfer.File){
 		settings.ProblemTransferExpired: func(file *transfer.File) { file.ExpiresAt = time.Now().Add(-time.Second) },
-		settings.ProblemTransferInvalid: func(file *transfer.File) { file.Choices["services.json"] = json.RawMessage(`{"added":["a b"]}`) },
+		settings.ProblemTransferInvalid: func(file *transfer.File) { file.Choices["services.json"] = json.RawMessage(`{"added":["a  b"]}`) },
 	} {
 		file := exportFrom(test, configured)
 		change(&file)

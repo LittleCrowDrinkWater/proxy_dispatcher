@@ -309,6 +309,8 @@ test("a new name is checked before anything is saved", () => {
   assert.equal(renameProblem("video", "video", services), "");
   assert.equal(renameProblem("video", "Video", services), "");
   assert.equal(renameProblem("video", "films", services), "");
+  assert.equal(renameProblem("video", "chat gpt", services), "");
+  assert.equal(renameProblem("video", "chat  gpt", services), serviceProblems.name_invalid);
   assert.equal(renameProblem("video", "GLOBAL", services), serviceProblems.name_taken);
   assert.equal(renameProblem("video", "电影", services), serviceProblems.name_invalid);
   assert.equal(renameProblem("video", "", services), serviceProblems.name_invalid);

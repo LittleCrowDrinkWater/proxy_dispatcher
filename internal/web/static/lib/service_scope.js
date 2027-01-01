@@ -5,7 +5,7 @@ export const directUses = { first: "优先使用", last: "其他都失效时才�
 export const serviceProblems = {
   settings_invalid: "设置的内容不对，请刷新页面后再试。",
   nothing_automatic: "至少要留一个可以自动选择的出口，否则这个服务会一直拒绝请求。",
-  name_invalid: "名称只能用英文字母、数字和下划线。",
+  name_invalid: "名称只能用英文字母、数字和下划线，单词之间可以用一个空格。",
   name_taken: "已经有同名的服务了，大小写不同也算同名。",
   too_many_services: "最多 20 个服务，请先删除一些。",
   service_configured: "这个服务写在 config.yaml 里，不能在页面上改名。",
@@ -16,7 +16,7 @@ export const serviceProblems = {
 // 保存前先检查名称：设置和名称分两步提交，名称不对时不能只保存了一半
 export function renameProblem(name, renamed, services) {
   if (renamed === name) return "";
-  if (!/^[A-Za-z0-9_]+$/.test(renamed)) return serviceProblems.name_invalid;
+  if (!/^[A-Za-z0-9_]+( [A-Za-z0-9_]+)*$/.test(renamed)) return serviceProblems.name_invalid;
   const isTaken = services.some((service) => service.name !== name && service.name.toLowerCase() === renamed.toLowerCase());
   return isTaken ? serviceProblems.name_taken : "";
 }

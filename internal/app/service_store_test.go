@@ -25,7 +25,7 @@ func newServiceSettings(directory string) *settings.Settings {
 }
 
 func TestDamagedServiceSettingsAreKeptAside(test *testing.T) {
-	for _, damaged := range []string{`{"added":["video"`, `{"added":["no spaces"]}`, `{"changes":{"global":{"policy":"often"}}}`, `{"changes":{"global":{"sensitivity":"extreme"}}}`} {
+	for _, damaged := range []string{`{"added":["video"`, `{"added":["trailing space "]}`, `{"changes":{"global":{"policy":"often"}}}`, `{"changes":{"global":{"sensitivity":"extreme"}}}`} {
 		path := filepath.Join(test.TempDir(), "services.json")
 		if err := os.WriteFile(path, []byte(damaged), 0o600); err != nil {
 			test.Fatal(err)

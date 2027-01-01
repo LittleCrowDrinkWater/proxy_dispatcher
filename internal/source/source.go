@@ -29,7 +29,7 @@ func New(configured settings.SourceSettings, options Options) (Source, error) {
 			logger:          options.Logger,
 		}
 		if configured.Client != "" {
-			controlled, err := client.New(configured.Client, configured.ClientAddress, options.ReadOnly)
+			controlled, err := client.New(configured.Client, configured.ClientAddress, options.DataDir, options.ReadOnly)
 			if err != nil {
 				return nil, fmt.Errorf("source %q: %w", configured.Name, err)
 			}

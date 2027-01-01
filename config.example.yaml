@@ -44,7 +44,7 @@ core:
   # mihomo 可执行文件的位置，默认是 proxy_dispatcher.exe 旁边的 mihomo.exe
   # path: C:\path\to\mihomo.exe
 
-# 除了 client: ninja，其他来源也可以在状态页面上添加，保存在 data/sources.json，和这里的一起使用。
+# 除了需要 client 的来源，其他来源也可以在状态页面上添加，保存在 data/sources.json，和这里的一起使用。
 # 名称相同时以这里的为准
 sources:
   - name: airport
@@ -58,7 +58,7 @@ sources:
   - name: ninja
     type: local_proxy
     endpoint: socks5://127.0.0.1:6789
-    # 客户端类型，目前只支持 ninja。填写后每个节点登记为一个出口，可以按名称筛选；
+    # NinjaDesktop 兼容版。填写后每个节点登记为一个出口，可以按名称筛选；
     # 启动时会打开 Ninja 的「按节点开放端口」功能，退出后不会关闭。留空则整个客户端作为一个出口
     client: ninja
     # Ninja 后台接口的地址，默认 http://127.0.0.1:9190
@@ -73,6 +73,15 @@ sources:
     #   command: C:\path\to\NinjaDesktop\resources\bin\ninjadesktop.exe
     #   arguments: []
 
+  # 使用 Ninja 2.0 时，用下面的条目替换上面的 ninja。先按 README 配置脚本和本机密钥。
+  # - name: ninja
+  #   type: local_proxy
+  #   client: ninja2
+  #   endpoint: socks5://127.0.0.1:28797  # 本机混合端口，默认 28797
+  #   client_address: http://127.0.0.1:29799  # 外部控制器，默认 29799，密钥放在 data/ninja2_29799.key
+  #   launch:
+  #     command: D:\Tools\Ninja\Ninja.exe
+
 # 切换策略和候选出口也可以在状态页面上改，改过的以页面上的为准，随时可以恢复成这里的。
 # 切换的灵敏度只能在页面上改；页面上添加的服务不在这里
 services:
@@ -86,6 +95,12 @@ services:
     # 在页面上调整过来源的顺序后，以页面上的为准，direct 的位置不变。
     # 包含 Claude 域名的服务，只有直连所在的地区受支持时才会使用直连
     outlets: [direct, "airport:美国|日本"]
+
+  - name: chat gpt
+    # ChatGPT、OpenAI API 和 Codex 共用出口，账号类服务尽量保持同一节点
+    match: [chatgpt.com, openai.com, oaistatic.com, oaiusercontent.com]
+    policy: sticky
+    outlets: ["ninja:日本|美国|新加坡", "airport:日本|美国|新加坡"]
 
   # 公司或学校的网站可以固定直连，不经过任何代理
   # - name: company

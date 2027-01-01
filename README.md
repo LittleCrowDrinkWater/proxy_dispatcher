@@ -109,7 +109,28 @@ bin\proxy_dispatcher.exe
 | 本地的 Clash 配置 | `type: subscription` 加 `path` | 读取其中的节点，文件变化后自动更新 |
 | 分享链接 | `type: subscription` 加 `links` | 支持的协议以 mihomo 为准 |
 | 其他代理客户端 | `type: local_proxy` 加 `endpoint` | 填它的本地端口，整个客户端作为一个出口 |
-| Ninja | 再加上 `client: ninja` | 每个节点单独登记，也可以由本程序在后台启动它。只能写在配置文件里 |
+| NinjaDesktop 兼容版 | 再加上 `client: ninja` | 通过 9190 后台读取每个节点，只能写在配置文件里 |
+| Ninja 2.0 焕新版 | 再加上 `client: ninja2` | 使用下面的脚本和本机外部控制器，支持按服务同时选择不同节点 |
+
+### 接入 Ninja 2.0（Windows）
+
+Ninja 负责账号登录、订阅更新和连接节点。调度器每分钟读取一次已生效的节点列表，分别检测和切换。两个程序都需要运行。
+
+1. 在 Ninja 登录，打开专业模式。开启前请阅读提示，退出专业模式需要重置设置。关闭 Ninja 的系统代理、虚拟网卡和允许局域网连接，由调度器负责接管流量。
+2. 在设置里把混合、SOCKS、HTTP 端口分别设为 `28797`、`28798`、`28799`。开启外部控制器，地址填 `127.0.0.1:29799`。把第三方面板密钥单独保存为调度器的 `data/ninja2_29799.key`，纯文本 UTF-8，只写密钥。换控制端口时同步修改文件名和 `client_address`。密钥不要分享或提交，迁移到其他电脑后要重新配置。
+3. 将 [scripts/ninja2.js](scripts/ninja2.js) 内容粘贴到 Ninja 的「覆写增强 → 脚本」，保存并应用，启动内核。已有脚本时先备份，再合并为一个 `main(config)`。脚本会使用本机端口 28651–28778，最多 128 个节点。订阅更新后如果节点没有变化，可在 Ninja 重启内核加载最新订阅。
+4. 在 `config.yaml` 的 `sources` 中加入下面的来源，已有旧版来源时直接替换原条目，保留原来的名称。要随调度器启动 Ninja，可增加 `launch.command` 指向本机的 `Ninja.exe`，并在 Ninja 开启「启动后自动连接」。
+
+```yaml
+sources:
+  - name: ninja
+    type: local_proxy
+    client: ninja2
+    endpoint: socks5://127.0.0.1:28797
+    client_address: http://127.0.0.1:29799
+```
+
+如果缺少节点，请检查控制器端口、密钥和脚本。首次读取失败时该来源不提供出口，避免误用 Ninja 自己的直连规则。运行中读取失败会保留上一份列表，端口和节点名不再匹配时连接会失败。
 
 ### 服务
 
@@ -121,6 +142,11 @@ services:
     match: [claude.ai, claude.com, anthropic.com]
     policy: sticky
     outlets: [direct, "airport:美国|日本"]   # direct 是直连，冒号后面是节点名称的正则
+
+  - name: chat gpt
+    match: [chatgpt.com, openai.com, oaistatic.com, oaiusercontent.com]
+    policy: sticky
+    outlets: ["ninja:日本|美国|新加坡", "airport:日本|美国|新加坡"]
 
   - name: global
     match: [default]                          # 接收其他服务没有匹配到的流量，必须有且只有一个

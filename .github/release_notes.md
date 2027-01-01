@@ -1,3 +1,10 @@
+## v0.4.0 的变化
+
+- 支持 Ninja 2.0 按节点切换，保留旧版 NinjaDesktop 支持。首次接入请按 README 配置本机控制器，并在 Ninja 中应用随包提供的 `scripts/ninja2.js`。
+- 服务名称可以包含单词间的空格。README 提供了 ChatGPT、OpenAI API 和 Codex 共用出口的配置示例。
+- 可以在页面删除服务，并恢复配置文件里删除过的服务。
+- 在设置中检查和安装后续版本。
+
 ## 怎么使用
 
 1. 下载 `proxy_dispatcher_…_windows_amd64.zip`，解压到一个固定的文件夹，不要放在 `C:\Program Files` 里。

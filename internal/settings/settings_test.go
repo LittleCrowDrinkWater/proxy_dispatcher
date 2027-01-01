@@ -190,3 +190,36 @@ func TestParseEndpoint(test *testing.T) {
 		test.Fatalf("unexpected endpoint: %+v", endpoint)
 	}
 }
+
+func TestNinja2AndServiceNames(test *testing.T) {
+	config := `sources:
+  - {name: ninja, type: local_proxy, client: ninja2, launch: {command: Ninja.exe}}
+services:
+  - {name: chat gpt, match: [chatgpt.com], outlets: [ninja]}
+  - {name: global, match: [default], outlets: [ninja]}`
+	loaded, err := loadText(test, config)
+	if err != nil {
+		test.Fatal(err)
+	}
+	local := loaded.Sources[0]
+	if local.ClientAddress != "http://127.0.0.1:29799" || local.Endpoint != "socks5://127.0.0.1:28797" || len(local.Launch.Arguments) != 0 || local.Exclude == "" {
+		test.Fatalf("unexpected defaults: %+v", local)
+	}
+	for _, name := range []string{"chat  gpt", " chat", "chat ", "chat/gpt", "a\tb"} {
+		if IsServiceName(name) {
+			test.Errorf("accepted %q", name)
+		}
+	}
+	for _, address := range []string{"http://127.0.0.1:28797", "http://127.0.0.1:28651", "http://127.0.0.1:29799/a", "http://localhost:29799", "http://192.0.2.2:29799"} {
+		if _, err := loadText(test, strings.Replace(config, "client: ninja2", "client: ninja2, client_address: "+address, 1)); err == nil {
+			test.Errorf("accepted %q", address)
+		}
+	}
+	for _, port := range []int{28651, 28778, 29799} {
+		prefs := loaded.Preferences()
+		prefs.ListenPort = port
+		if _, err := loaded.WithPreferences(prefs); err != ProblemPortOfSource {
+			test.Errorf("accepted port %d: %v", port, err)
+		}
+	}
+}

@@ -19,10 +19,12 @@ type Client interface {
 }
 
 // New 创建客户端的接口，readOnly 为真时不会改动客户端的任何设置。
-func New(kind settings.ClientKind, address string, readOnly bool) (Client, error) {
+func New(kind settings.ClientKind, address, dataDir string, readOnly bool) (Client, error) {
 	switch kind {
 	case settings.ClientNinja:
 		return NewNinja(address, readOnly), nil
+	case settings.ClientNinja2:
+		return newNinja2(address, dataDir)
 	default:
 		return nil, fmt.Errorf("unknown client %q", kind)
 	}

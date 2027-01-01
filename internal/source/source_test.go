@@ -281,3 +281,26 @@ func TestLaunchChecksThePortThatClosesWithTheClient(test *testing.T) {
 		}
 	}
 }
+
+func TestNinja2NeverFallsBackToMixedPort(test *testing.T) {
+	local := newLocalProxy("socks5://127.0.0.1:28797", nil, nil, false)
+	local.configured.Client = settings.ClientNinja2
+	local.dataDir = test.TempDir()
+	local.client = fakeClient{err: errors.New("unavailable")}
+	contribution, err := local.Prepare(test.Context())
+	if err != nil || len(contribution.Warnings) == 0 {
+		test.Fatalf("prepare: %v, %+v", err, contribution)
+	}
+	content, err := os.ReadFile(nodeFile(local.dataDir, "ninja"))
+	if err != nil || string(content) != string(emptyNodeList) {
+		test.Fatalf("expected empty provider: %q, %v", content, err)
+	}
+	local.client = fakeClient{ports: []client.NodePort{{Name: "test", Port: 28651, Username: "dispatcher", Password: "test"}}}
+	if changed, err := local.Refresh(test.Context()); err != nil || !changed {
+		test.Fatalf("refresh: %t %v", changed, err)
+	}
+	content, err = os.ReadFile(nodeFile(local.dataDir, "ninja"))
+	if err != nil || !strings.Contains(string(content), "username: dispatcher") || !strings.Contains(string(content), "password: test") {
+		test.Errorf("missing node binding: %q", content)
+	}
+}

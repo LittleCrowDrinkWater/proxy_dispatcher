@@ -82,6 +82,9 @@ func (settings *Settings) checkPort(port int) error {
 	}
 	// 其他客户端现在可能没有运行，只看端口有没有被占用发现不了
 	for _, source := range settings.Sources {
+		if source.Client == ClientNinja2 && isNinja2Port(port) {
+			return ProblemPortOfSource
+		}
 		for _, address := range []string{source.Endpoint, source.ClientAddress} {
 			endpoint, err := ParseEndpoint(address)
 			if err == nil && endpoint.IsLoopback() && endpoint.Port == port {

@@ -133,6 +133,10 @@ func (settings *Settings) applyDefaults(baseDir string) error {
 				source.Launch.Arguments = ninjaArguments(source.ClientAddress)
 			}
 		}
+		if source.Client == ClientNinja2 {
+			source.ClientAddress = cmp.Or(source.ClientAddress, "http://127.0.0.1:29799")
+			source.Endpoint = cmp.Or(source.Endpoint, "socks5://127.0.0.1:28797")
+		}
 	}
 	for i := range settings.Services {
 		if settings.Services[i].Policy == "" {

@@ -43,7 +43,7 @@ try {
     }
 
     Copy-Item -Path README.md, LICENSE, config.example.yaml -Destination $package
-    Copy-Item -Path scripts\restore_network.cmd, scripts\restore_network.ps1 -Destination "$package\scripts"
+    Copy-Item -Path scripts\restore_network.cmd, scripts\restore_network.ps1, scripts\ninja2.js -Destination "$package\scripts"
 
     Save-File "https://raw.githubusercontent.com/MetaCubeX/mihomo/$core_version/LICENSE" "$licenses\mihomo_license.txt"
     $go_root = Invoke-Tool go @('env', 'GOROOT')

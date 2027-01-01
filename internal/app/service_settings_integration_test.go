@@ -63,6 +63,12 @@ func TestServicesAreChangedOnThePage(test *testing.T) {
 		test.Fatalf("the long request did not start: %q, error %v", line, err)
 	}
 	send(test, configured, http.MethodPut, "services/GLOBAL", "", http.StatusUnprocessableEntity)
+	send(test, configured, http.MethodPut, "services/chat%20gpt", "", http.StatusNoContent)
+	send(test, configured, http.MethodPut, "services/chat%20gpt/settings", onlyFirst, http.StatusNoContent)
+	send(test, configured, http.MethodPut, "page_rules", `{"kind":"site","value":"chat.test","action":"service","service":"chat gpt"}`, http.StatusNoContent)
+	waitUntil(test, "service name with spaces routes traffic", uses("www.chat.test", "first"))
+	send(test, configured, http.MethodDelete, "page_rules/site/chat.test", "", http.StatusNoContent)
+	send(test, configured, http.MethodDelete, "services/chat%20gpt", "", http.StatusNoContent)
 	send(test, configured, http.MethodPut, "services/video", "", http.StatusNoContent)
 	send(test, configured, http.MethodPut, "services/video/settings", onlyFirst, http.StatusNoContent)
 	send(test, configured, http.MethodPut, "page_rules", `{"kind":"site","value":"video.test","action":"service","service":"video"}`, http.StatusNoContent)

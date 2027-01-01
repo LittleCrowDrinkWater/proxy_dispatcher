@@ -83,6 +83,11 @@ func (local *LocalProxySource) Prepare(ctx context.Context) (Contribution, error
 		contribution.BypassProcesses = appendProcesses(contribution.BypassProcesses, local.client.Processes())
 		contribution.Provider = newFileProvider(local.configured)
 		if _, err := local.readNodes(ctx); err != nil {
+			// Ninja 2 的混合端口遵循它自己的分流规则，可能直连。不能用它代替固定节点。
+			if local.configured.Client == settings.ClientNinja2 {
+				contribution.Warnings = append(contribution.Warnings, err.Error())
+				return contribution, writeProviderFile(local.dataDir, local.Name(), emptyNodeList)
+			}
 			contribution.Warnings = append(contribution.Warnings, fmt.Sprintf("nodes are unavailable, the whole client is used as one outlet for now: %v", err))
 			// 仍然以节点列表的形式提供，之后读到节点时可以直接替换，不必重启 mihomo
 			if _, err := local.writeNodes([]map[string]any{newProxy(wholeClientName, endpoint)}); err != nil {
@@ -202,7 +207,9 @@ func (local *LocalProxySource) readNodes(ctx context.Context) (bool, error) {
 	}
 	proxies := make([]map[string]any, 0, len(nodes))
 	for _, node := range nodes {
-		proxies = append(proxies, newProxy(node.Name, settings.Endpoint{Scheme: "socks5", Host: "127.0.0.1", Port: node.Port}))
+		proxies = append(proxies, newProxy(node.Name, settings.Endpoint{
+			Scheme: "socks5", Host: "127.0.0.1", Port: node.Port, Username: node.Username, Password: node.Password,
+		}))
 	}
 	return local.writeNodes(proxies)
 }
