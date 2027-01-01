@@ -5,8 +5,10 @@ import (
 	"strings"
 )
 
-// ForeignDNSServers 用来经过代理查询国外域名。同时问两个，因为有的机房连不上其中一个。
-var ForeignDNSServers = []string{"https://8.8.8.8/dns-query", "https://1.1.1.1/dns-query"}
+// ForeignDNSServers 用来经过代理查询国外域名，同时询问，使用最先得到的结果。
+//
+// 不能只用前两家：实测有的节点两家都连不上，每次查询都要等到超时。最后一个是 Quad9 不过滤网站的地址。
+var ForeignDNSServers = []string{"https://8.8.8.8/dns-query", "https://1.1.1.1/dns-query", "https://9.9.9.10/dns-query"}
 
 const (
 	// 国内网站，以及在国内有服务器的国外网站。后一种经过代理查询会得到国外的地址，

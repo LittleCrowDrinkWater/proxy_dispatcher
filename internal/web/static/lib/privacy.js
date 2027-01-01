@@ -9,8 +9,12 @@ export function describeExit({ address, region, outlet }) {
   return { tone: "good", text: place, note: "这是节点的 IP。单独指定了服务的网站，看到的是那个服务所用的节点。" };
 }
 
-export function describeDNS({ dns_route: route, dns_region: dnsRegion, region }) {
+export function describeDNS({ dns_route: route, dns_region: dnsRegion, is_dns_failing: isFailing, region }) {
   if (route === "node") return { tone: "good", text: "由节点查询", note: "你没有打开「国内网站直连」，本机不需要查询国外网站的域名。" };
+  if (isFailing) {
+    const advice = route === "proxy" ? "换一个节点再检查一次。一直这样的话，在设置里关掉「国外域名经过代理查询」。" : "检查设置里「直连使用的 DNS」能不能用。";
+    return { tone: "critical", text: route === "proxy" ? "经过代理查询，但是没有应答" : "在本机直接查询，但是没有应答", note: `不常见的网站会打不开，或者要多等几秒。${advice}` };
+  }
   const place = dnsRegion && countryTitle(dnsRegion);
   if (route === "proxy") return { tone: "good", text: "经过代理查询", note: `国内的 DNS 服务商看不到你访问了哪些国外网站。${place ? `网站从 DNS 推断你在${place}。` : ""}` };
   const consequence = dnsRegion && dnsRegion !== region ? `网站也能从 DNS 推断你在${place}。` : "";

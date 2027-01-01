@@ -9,6 +9,8 @@ type PrivacyReport struct {
 	Route
 	DNSRoute DNSRoute `json:"dns_route"`
 	// DNSRegion 是网站按 DNS 查询推断出的用户所在地，查不到时为空
-	DNSRegion string         `json:"dns_region"`
-	Location  LocationAccess `json:"location"`
+	DNSRegion string `json:"dns_region"`
+	// IsDNSFailing 表示查询没有得到应答
+	IsDNSFailing bool           `json:"is_dns_failing"`
+	Location     LocationAccess `json:"location"`
 }

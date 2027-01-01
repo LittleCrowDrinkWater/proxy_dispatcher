@@ -37,7 +37,7 @@ func (dispatcher *Dispatcher) CheckPrivacy(ctx context.Context) (status.PrivacyR
 	var group sync.WaitGroup
 	group.Go(func() { dispatcher.describeExit(ctx, &report) })
 	if report.DNSRoute != status.DNSAtNode {
-		group.Go(func() { report.DNSRegion = dispatcher.regionSeenByDNS(ctx) })
+		group.Go(func() { dispatcher.describeDNS(ctx, &report) })
 	}
 	group.Wait()
 	return report, nil
@@ -75,20 +75,19 @@ func (dispatcher *Dispatcher) describeExit(ctx context.Context, report *status.P
 	}
 }
 
-func (dispatcher *Dispatcher) regionSeenByDNS(ctx context.Context) string {
+func (dispatcher *Dispatcher) describeDNS(ctx context.Context, report *status.PrivacyReport) {
 	answer, err := dispatcher.controller.QueryText(ctx, dispatcher.targets.ResolverDomain)
 	if err != nil {
-		return ""
+		report.IsDNSFailing = true
+		return
 	}
 	found := resolverAnswer.FindStringSubmatch(answer)
 	if found == nil {
-		return ""
+		return
 	}
-	regions, err := dispatcher.DescribeAddresses([]string{found[1]})
-	if err != nil {
-		return ""
+	if regions, err := dispatcher.DescribeAddresses([]string{found[1]}); err == nil {
+		report.DNSRegion = regions[0].Region
 	}
-	return regions[0].Region
 }
 
 // DescribeAddresses 只查本机的数据库，网页通话功能露出的地址不能再发给别人。没有数据库时地区为空。

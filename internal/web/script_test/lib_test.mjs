@@ -349,6 +349,11 @@ test("the exit, dns and location are judged by what websites learn", () => {
   assert.equal(direct.tone, "warning");
   assert.match(direct.note, /你在中国/);
   assert.doesNotMatch(describeDNS({ dns_route: "direct", dns_region: "", region: "JP" }).note, /推断/);
+  for (const [route, advice] of [["proxy", /换一个节点/], ["direct", /直连使用的 DNS/]]) {
+    const failing = describeDNS({ dns_route: route, dns_region: "", is_dns_failing: true, region: "JP" });
+    assert.equal(failing.tone, "critical");
+    assert.match(failing.note, advice);
+  }
   assert.equal(describeLocation("unsupported"), null);
   assert.equal(describeLocation("on").tone, "warning");
 });

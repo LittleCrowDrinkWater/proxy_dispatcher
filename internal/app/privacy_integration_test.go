@@ -91,7 +91,7 @@ func TestForeignDomainsLeaveThisComputerThroughTheProxy(test *testing.T) {
 	if local.hasSeen("new.test") || local.hasSeen("www."+databasetest.ForeignDomain) {
 		test.Error("a foreign domain was sent to the local dns server")
 	}
-	if !local.hasSeen("www."+databasetest.DomesticDomain) || !hasTunnel("8.8.8.8:443") || !hasTunnel("1.1.1.1:443") {
+	if !local.hasSeen("www."+databasetest.DomesticDomain) || !hasTunnel("8.8.8.8:443") || !hasTunnel("1.1.1.1:443") || !hasTunnel("9.9.9.10:443") {
 		test.Errorf("domestic domains must be resolved directly and the others through the proxy, tunnels %q", tunnels)
 	}
 	expected := status.PrivacyReport{Address: "198.51.100.7", Region: "JP", DNSRoute: status.DNSViaProxy, DNSRegion: "US"}
@@ -158,6 +158,30 @@ func TestCoreAcceptsForeignDNSTogetherWithTun(test *testing.T) {
 	}
 	if err := mihomo.CheckConfig(test.Context(), options); err != nil {
 		test.Error(err)
+	}
+}
+
+func TestFailedLookupsAreReported(test *testing.T) {
+	answers := map[string]status.PrivacyReport{
+		"":                                     {IsDNSFailing: true},
+		`{"Answer":[]}`:                        {},
+		`{"Answer":[{"data":"\"ip\" \"a\""}]}`: {},
+	}
+	for answer, expected := range answers {
+		server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+			if answer == "" {
+				writer.WriteHeader(http.StatusInternalServerError)
+			}
+			_, _ = writer.Write([]byte(answer))
+		}))
+		dispatcher := newTestDispatcher(test, &settings.Settings{DataDir: test.TempDir()})
+		dispatcher.controller = mihomo.NewController(server.URL, "")
+		var report status.PrivacyReport
+		dispatcher.describeDNS(test.Context(), &report)
+		if report != expected {
+			test.Errorf("answer %q: expected %+v, got %+v", answer, expected, report)
+		}
+		server.Close()
 	}
 }
 
