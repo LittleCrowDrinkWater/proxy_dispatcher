@@ -123,6 +123,21 @@ export function setAutostart(isOn) {
   return change("PUT", "api/autostart", { is_on: isOn });
 }
 
+// 每次都要等用户在 Windows 的提示里授权
+export function setBrowserProtection(isOn) {
+  return change("PUT", "api/browser_protection", { is_on: isOn }, { timeout: 180000, known: { 403: "没有得到管理员权限，设置没有改变。" } });
+}
+
+export async function checkPrivacy() {
+  const { response, problem } = await send("POST", "api/privacy_check");
+  return { report: problem ? null : await response.json(), problem };
+}
+
+export async function describeAddresses(addresses) {
+  const { response, problem } = await send("POST", "api/address_regions", { addresses });
+  return { regions: problem ? [] : await response.json(), problem };
+}
+
 export function exitProgram() {
   return change("POST", "api/exit");
 }

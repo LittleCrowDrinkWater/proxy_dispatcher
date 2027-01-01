@@ -151,6 +151,22 @@ func (fake *fakeBackend) CloseConnections(context.Context) error {
 	return fake.record("close everything")
 }
 
+func (fake *fakeBackend) BrowserProtection() (status.BrowserProtection, error) {
+	return status.BrowserProtectionOn, fake.err
+}
+
+func (fake *fakeBackend) SetBrowserProtection(isOn bool) error {
+	return fake.record("browser protection %t", isOn)
+}
+
+func (fake *fakeBackend) CheckPrivacy(context.Context) (status.PrivacyReport, error) {
+	return status.PrivacyReport{Region: "JP"}, fake.record("check privacy")
+}
+
+func (fake *fakeBackend) DescribeAddresses(addresses []string) ([]status.AddressRegion, error) {
+	return []status.AddressRegion{{Region: "JP"}}, fake.record("describe %s", strings.Join(addresses, " "))
+}
+
 func (fake *fakeBackend) CheckNow(context.Context) error {
 	return fake.record("check")
 }

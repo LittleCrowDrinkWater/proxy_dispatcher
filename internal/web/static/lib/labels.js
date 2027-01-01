@@ -106,6 +106,8 @@ export function describeRule(kind, value, count = 0) {
       return { text: `${value} 和它的子域名`, note: "" };
     case "PageRules":
       return { text: `我添加的规则：${kinds[value]?.title ?? value}`, note: count > 0 ? `共 ${count} 条` : "" };
+    case "KnownForeignSites":
+      return { text: "常见的国外网站", note: "按名单识别，不用查询域名" };
     case "Match":
       return { text: "其他所有流量", note: "前面的规则都没有命中" };
     default:

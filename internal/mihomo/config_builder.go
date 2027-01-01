@@ -74,14 +74,13 @@ func BuildConfig(input ConfigInput) map[string]any {
 	}
 	if input.Tun != nil {
 		addTun(config, input)
-	} else if len(input.DirectDNS) > 0 {
-		config["dns"] = map[string]any{
-			"enable":             true,
-			"ipv6":               false,
-			"enhanced-mode":      "redir-host",
-			"default-nameserver": input.DirectDNS,
-			"nameserver":         input.DirectDNS,
-		}
+	}
+	if dns := buildDNS(input); dns != nil {
+		config["dns"] = dns
+	}
+	if len(input.ForeignDNS) > 0 {
+		// 名单损坏时，mihomo 会删除它再自行下载，不做校验，连不上时还会让启动多等 90 秒。无效的地址让它马上报错，由本程序处理
+		config["geox-url"] = map[string]any{"geosite": "http://"}
 	}
 	config["proxies"] = append([]map[string]any{direct}, input.Proxies...)
 	if len(input.Providers) > 0 {
@@ -155,18 +154,16 @@ func buildRules(input ConfigInput) []string {
 		}
 	}
 	if input.ChinaDirect {
+		if len(input.ForeignDNS) > 0 {
+			rules = append(rules, buildKnownForeignRule(input.Services))
+		}
 		// 内网域名要解析之后才能识别。后面的规则本来就需要解析，不会增加查询
 		for _, network := range privateNetworks {
 			rules = append(rules, fmt.Sprintf("IP-CIDR,%s,%s", network, builtinDirect))
 		}
 		rules = append(rules, "GEOIP,CN,"+builtinDirect)
 	}
-	for _, service := range input.Services {
-		if service.IsDefault {
-			rules = append(rules, "MATCH,"+ServiceGroupName(service.Name))
-		}
-	}
-	return rules
+	return append(rules, "MATCH,"+defaultGroup(input.Services))
 }
 
 // pageRule 引用一个规则文件。canResolve 为假时不为了匹配 IP 段去解析域名：没有别的规则需要解析，

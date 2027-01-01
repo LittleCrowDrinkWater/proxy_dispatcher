@@ -56,7 +56,8 @@ func Visit(ctx context.Context, proxyPort int, address *url.URL, inspect func(lo
 		inspect(*port)
 	}
 	if hasTrace && response.StatusCode == http.StatusOK {
-		answer.Region = strings.ToUpper(readTrace(response.Body)["loc"])
+		trace := readTrace(response.Body)
+		answer.Region, answer.Address = strings.ToUpper(trace["loc"]), trace["ip"]
 	}
 	return answer, nil
 }

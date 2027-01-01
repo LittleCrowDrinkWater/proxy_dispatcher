@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +19,7 @@ import (
 
 	"proxy_dispatcher/internal/activity"
 	"proxy_dispatcher/internal/autostart"
+	"proxy_dispatcher/internal/browserpolicy"
 	"proxy_dispatcher/internal/elevation"
 	"proxy_dispatcher/internal/mihomo"
 	"proxy_dispatcher/internal/monitor"
@@ -33,7 +35,7 @@ import (
 )
 
 const (
-	geoDatabaseTimeout = 90 * time.Second
+	ipDatabaseTimeout  = 90 * time.Second
 	configCheckTimeout = 15 * time.Second
 	coreReadyTimeout   = 30 * time.Second
 	entranceTimeout    = 5 * time.Second
@@ -55,31 +57,37 @@ var ErrSessionEnding = errors.New("the session is ending")
 
 // Dispatcher 负责登记出口、维持 mihomo 运行，并持续为每个服务选择出口。
 type Dispatcher struct {
-	settings   *settings.Settings
-	logger     *slog.Logger
-	registry   *outlet.Registry
-	geoAddress string
-	options    mihomo.ProcessOptions
-	controller *mihomo.Controller
-	process    coreProcess
+	settings       *settings.Settings
+	logger         *slog.Logger
+	registry       *outlet.Registry
+	ipDatabase     mihomo.Database
+	domainDatabase mihomo.Database
+	// databaseRetryDelay 是第一次下载域名名单之前的等待时间，那时代理刚刚启动
+	databaseRetryDelay time.Duration
+	options            mihomo.ProcessOptions
+	controller         *mihomo.Controller
+	process            coreProcess
 	// coreInput 是当前配置的来源，切换 TUN 时据此重新生成
 	coreInput mihomo.ConfigInput
 	// sources 只能在主循环里使用
-	sources     []*preparedSource
-	sourceStore *sourceStore
-	refreshAt   map[string]time.Time
-	probePorts  []int
-	targets     probe.Targets
-	screenURL   string
-	timing      monitor.Timing
-	monitor     *monitor.Monitor
-	selections  *selectionStore
-	sourceOrder *sourceOrderStore
-	services    *serviceStore
-	pageRules   *pageRuleStore
-	systemProxy *systemproxy.Switch
-	autostart   autostartEntry
-	tun         *tunSwitch
+	sources         []*preparedSource
+	sourceStore     *sourceStore
+	refreshAt       map[string]time.Time
+	probePorts      []int
+	targets         probe.Targets
+	screenURL       string
+	timing          monitor.Timing
+	monitor         *monitor.Monitor
+	selections      *selectionStore
+	sourceOrder     *sourceOrderStore
+	services        *serviceStore
+	pageRules       *pageRuleStore
+	systemProxy     *systemproxy.Switch
+	autostart       autostartEntry
+	browserPolicies browserPolicies
+	// browserPolicyChange 保证同时只有一个授权窗口
+	browserPolicyChange sync.Mutex
+	tun                 *tunSwitch
 	// coreChange 保证切换 TUN 和修改设置不会同时进行，它们都要重新启动内核
 	coreChange  sync.Mutex
 	preferences *preferenceStore
@@ -95,13 +103,15 @@ type Dispatcher struct {
 	// tunResumeDelay 是障碍消失后，自动打开 TUN 之前的等待时间
 	tunResumeDelay time.Duration
 	published      atomic.Pointer[status.Snapshot]
-	startedAt      time.Time
-	coreVersion    string
-	traffic        activity.TrafficHistory
-	speeds         *speedMeter
-	events         *eventStore
-	logs           *activity.LogHistory
-	commands       chan command
+	// publishedDNSRoute 是内核现在的做法，只有主循环能读取 coreInput
+	publishedDNSRoute atomic.Pointer[status.DNSRoute]
+	startedAt         time.Time
+	coreVersion       string
+	traffic           activity.TrafficHistory
+	speeds            *speedMeter
+	events            *eventStore
+	logs              *activity.LogHistory
+	commands          chan command
 	// interrupts 用来中断正在进行的检测，让用户操作先执行
 	interrupts chan struct{}
 	// waiting 是正在等待执行的操作数量
@@ -124,28 +134,31 @@ func newDispatcher(configured *settings.Settings, logger *slog.Logger) *Dispatch
 	// 失败时得到的安装不受支持，页面上会显示 TUN 不可用
 	installation, _ := elevation.NewInstallation(configured.DataDir, configured.Core.Path)
 	return &Dispatcher{
-		settings:       configured,
-		logger:         slog.New(slog.NewMultiHandler(logger.Handler(), activity.NewLogHandler(logs))),
-		logs:           logs,
-		speeds:         newSpeedMeter(),
-		startedAt:      time.Now(),
-		registry:       outlet.NewRegistry(),
-		geoAddress:     mihomo.GeoDatabaseAddress,
-		options:        mihomo.NewProcessOptions(configured.Core.Path, configured.DataDir),
-		refreshAt:      make(map[string]time.Time),
-		targets:        probe.DefaultTargets(),
-		screenURL:      screenURL,
-		timing:         monitor.DefaultTiming(),
-		systemProxy:    systemproxy.New(localAddress(configured.ListenPort), filepath.Join(configured.DataDir, "system_proxy.json")),
-		autostart:      autostart.New(),
-		tun:            newTunSwitch(filepath.Join(configured.DataDir, "tun.json")),
-		host:           installation,
-		findAdapter:    platform.FindDefaultAdapter,
-		isTunUp:        func() bool { return platform.AdapterIsUp(mihomo.TunAdapterName) },
-		tunResumeDelay: tunResumeDelay,
-		commands:       make(chan command),
-		interrupts:     make(chan struct{}, 1),
-		suspicions:     make(chan string, 1),
+		settings:           configured,
+		logger:             slog.New(slog.NewMultiHandler(logger.Handler(), activity.NewLogHandler(logs))),
+		logs:               logs,
+		speeds:             newSpeedMeter(),
+		startedAt:          time.Now(),
+		registry:           outlet.NewRegistry(),
+		ipDatabase:         mihomo.IPDatabase,
+		domainDatabase:     mihomo.DomainDatabase,
+		databaseRetryDelay: domainDatabaseRetryDelay,
+		options:            mihomo.NewProcessOptions(configured.Core.Path, configured.DataDir),
+		refreshAt:          make(map[string]time.Time),
+		targets:            probe.DefaultTargets(),
+		screenURL:          screenURL,
+		timing:             monitor.DefaultTiming(),
+		systemProxy:        systemproxy.New(localAddress(configured.ListenPort), filepath.Join(configured.DataDir, "system_proxy.json")),
+		autostart:          autostart.New(),
+		browserPolicies:    browserpolicy.New(),
+		tun:                newTunSwitch(filepath.Join(configured.DataDir, "tun.json")),
+		host:               installation,
+		findAdapter:        platform.FindDefaultAdapter,
+		isTunUp:            func() bool { return platform.AdapterIsUp(mihomo.TunAdapterName) },
+		tunResumeDelay:     tunResumeDelay,
+		commands:           make(chan command),
+		interrupts:         make(chan struct{}, 1),
+		suspicions:         make(chan string, 1),
 	}
 }
 
@@ -230,6 +243,9 @@ func (dispatcher *Dispatcher) run(ctx context.Context) error {
 	if err := dispatcher.startMonitor(ctx); err != nil {
 		return ignoreCancellation(ctx, err)
 	}
+	if dispatcher.wantsForeignDNS() && len(dispatcher.coreInput.ForeignDNS) == 0 {
+		go dispatcher.obtainDomainDatabase(ctx)
+	}
 	return dispatcher.supervise(ctx)
 }
 
@@ -246,7 +262,7 @@ func (dispatcher *Dispatcher) prepare(ctx context.Context) error {
 		ListenPort:    configured.ListenPort,
 		InterfaceName: configured.InterfaceName,
 		DirectDNS:     configured.DirectDNS,
-		ChinaDirect:   configured.ChinaDirect && dispatcher.ensureGeoDatabase(ctx),
+		ChinaDirect:   configured.ChinaDirect && dispatcher.ensureIPDatabase(ctx),
 	}
 	sources, err := dispatcher.collectSources(ctx)
 	if err != nil {
@@ -282,6 +298,7 @@ func (dispatcher *Dispatcher) prepare(ctx context.Context) error {
 		return err
 	}
 	dispatcher.coreInput = input
+	dispatcher.coreInput.ForeignDNS = dispatcher.foreignDNS()
 	dispatcher.useSources(sources)
 	if dispatcher.pageRules.damagedCopy != "" {
 		dispatcher.logger.Warn("the page rules are damaged and were ignored", "copy", dispatcher.pageRules.damagedCopy)
@@ -300,9 +317,7 @@ func (dispatcher *Dispatcher) prepare(ctx context.Context) error {
 	if err := dispatcher.writeConfig(); err != nil {
 		return err
 	}
-	checkContext, cancel := context.WithTimeout(ctx, configCheckTimeout)
-	defer cancel()
-	return mihomo.CheckConfig(checkContext, dispatcher.options)
+	return dispatcher.checkConfig(ctx)
 }
 
 func (dispatcher *Dispatcher) sourcesPath() string {
@@ -350,14 +365,14 @@ func (dispatcher *Dispatcher) collectSources(ctx context.Context) ([]*preparedSo
 	return sources, nil
 }
 
-func (dispatcher *Dispatcher) ensureGeoDatabase(ctx context.Context) bool {
-	if mihomo.HasGeoDatabase(dispatcher.settings.DataDir) {
+func (dispatcher *Dispatcher) ensureIPDatabase(ctx context.Context) bool {
+	if dispatcher.ipDatabase.Exists(dispatcher.settings.DataDir) {
 		return true
 	}
 	dispatcher.logger.Info("downloading the ip database, this happens only once")
-	downloadContext, cancel := context.WithTimeout(ctx, geoDatabaseTimeout)
+	downloadContext, cancel := context.WithTimeout(ctx, ipDatabaseTimeout)
 	defer cancel()
-	if err := mihomo.DownloadGeoDatabase(downloadContext, dispatcher.geoAddress, dispatcher.settings.DataDir); err != nil {
+	if err := dispatcher.ipDatabase.Download(downloadContext, http.DefaultClient, dispatcher.settings.DataDir); err != nil {
 		dispatcher.logger.Warn("china_direct is disabled for this run, traffic to mainland China will use the default service", "error", err)
 		return false
 	}

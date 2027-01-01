@@ -75,6 +75,10 @@ func addReadingRoutes(routes *http.ServeMux, backend Backend) {
 		program, err := backend.Program()
 		answerWith(writer, program, err)
 	})
+	routes.HandleFunc("GET /api/browser_protection", func(writer http.ResponseWriter, _ *http.Request) {
+		state, err := backend.BrowserProtection()
+		answerWith(writer, map[string]status.BrowserProtection{"state": state}, err)
+	})
 }
 
 // addChangingRoutes 登记会产生影响的操作，它们都不能使用 GET：跨站检查不拦 GET 请求。
@@ -96,6 +100,27 @@ func addChangingRoutes(routes *http.ServeMux, backend Backend) {
 		}
 		if decode(writer, request, &body) {
 			answer(writer, backend.SetAutostart(body.IsOn))
+		}
+	})
+	routes.HandleFunc("PUT /api/browser_protection", func(writer http.ResponseWriter, request *http.Request) {
+		var body struct {
+			IsOn bool `json:"is_on"`
+		}
+		if decode(writer, request, &body) {
+			answer(writer, backend.SetBrowserProtection(body.IsOn))
+		}
+	})
+	routes.HandleFunc("POST /api/privacy_check", func(writer http.ResponseWriter, request *http.Request) {
+		report, err := backend.CheckPrivacy(request.Context())
+		answerWith(writer, report, err)
+	})
+	routes.HandleFunc("POST /api/address_regions", func(writer http.ResponseWriter, request *http.Request) {
+		var body struct {
+			Addresses []string `json:"addresses"`
+		}
+		if decode(writer, request, &body) {
+			regions, err := backend.DescribeAddresses(body.Addresses)
+			answerWith(writer, regions, err)
 		}
 	})
 	routes.HandleFunc("POST /api/exit", func(writer http.ResponseWriter, _ *http.Request) {

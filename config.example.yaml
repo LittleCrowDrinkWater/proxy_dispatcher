@@ -1,7 +1,7 @@
 # 没有配置文件也能使用。需要时把这个文件复制成 config.yaml，放在 proxy_dispatcher.exe 旁边。
 # 这里的每一项都可以不写：没有 sources 时在页面上添加，没有 services 时所有国外网站共用一个 global 服务。
 #
-# listen_port、web_port、tray_icon、interface_name、direct_dns、china_direct 和 strict_route 也可以在页面的「设置」里改，改过的以页面为准
+# listen_port、web_port、tray_icon、interface_name、direct_dns、china_direct、foreign_dns_via_proxy 和 strict_route 也可以在页面的「设置」里改，改过的以页面为准
 
 # 本机代理入口，HTTP 和 SOCKS5 共用，只监听 127.0.0.1。默认 17900，避开常见客户端的端口
 listen_port: 17900
@@ -26,6 +26,11 @@ direct_dns: []
 # 中国大陆的 IP 是否直连，默认开启。需要约 9 MB 的 IP 数据库，下载包里已经附带；
 # 没有时在首次运行时下载，下载失败时本次运行不启用
 china_direct: true
+
+# 国外网站的域名是否经过代理查询，默认开启，让国内的 DNS 服务商看不到你访问了哪些国外网站。只在 china_direct 开启时有用，
+# 关闭 china_direct 后本来就由节点查询。需要约 4 MB 的域名名单，下载包里已经附带；没有时在代理可用之后下载，下载到之前仍然直接查询。
+# 只有公司或学校内部的 DNS 才认识的域名会查不到，要在规则里设为直连，或者关闭这一项
+foreign_dns_via_proxy: true
 
 # 检测槽位数量，即同时检测多少个出口，默认 6。手动测网速另外占用一个，不算在内
 probe_slots: 6

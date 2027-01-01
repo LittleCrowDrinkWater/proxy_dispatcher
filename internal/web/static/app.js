@@ -7,6 +7,7 @@ import { collectNotices } from "./lib/summary.js";
 import { ConnectionsPage } from "./pages/connections.js";
 import { OutletsPage } from "./pages/outlets.js";
 import { OverviewPage } from "./pages/overview.js";
+import { PrivacyPage } from "./pages/privacy.js";
 import { RecordsPage } from "./pages/records.js";
 import { RulesPage } from "./pages/rules.js";
 import { SettingsPage } from "./pages/settings.js";
@@ -16,6 +17,7 @@ const pages = [
   ["outlets", "出口", OutletsPage],
   ["connections", "连接", ConnectionsPage],
   ["rules", "规则", RulesPage],
+  ["privacy", "隐私", PrivacyPage],
   ["records", "记录", RecordsPage],
   ["settings", "设置", SettingsPage],
 ];

@@ -28,7 +28,7 @@ func TestVisitReportsAnswerAndConnection(test *testing.T) {
 	defer site.Close()
 	proxy, remotePorts := startTunnel(test, site.Listener.Addr().String())
 	cases := map[string]Answer{
-		"http://claude.test" + tracePath: {StatusCode: http.StatusOK, Region: "SG"},
+		"http://claude.test" + tracePath: {StatusCode: http.StatusOK, Region: "SG", Address: "198.51.100.7"},
 		"http://github.test/":            {StatusCode: http.StatusForbidden},
 	}
 	for address, expected := range cases {

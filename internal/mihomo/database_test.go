@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestDownloadGeoDatabase(test *testing.T) {
+func TestDatabaseIsCheckedBeforeItIsUsed(test *testing.T) {
 	const content = "database"
 	validChecksum := fmt.Sprintf("%x  geoip.metadb\n", sha256.Sum256([]byte(content)))
 	cases := map[string]struct {
@@ -35,9 +35,10 @@ func TestDownloadGeoDatabase(test *testing.T) {
 			}))
 			defer server.Close()
 			dataDir := test.TempDir()
-			err := DownloadGeoDatabase(test.Context(), server.URL+"/geoip.metadb", dataDir)
-			if (err == nil) != testCase.succeeds || HasGeoDatabase(dataDir) != testCase.succeeds {
-				test.Fatalf("unexpected result: error %v, database saved %v", err, HasGeoDatabase(dataDir))
+			database := Database{Name: "geoip.metadb", Address: server.URL + "/geoip.metadb"}
+			err := database.Download(test.Context(), server.Client(), dataDir)
+			if (err == nil) != testCase.succeeds || database.Exists(dataDir) != testCase.succeeds {
+				test.Fatalf("unexpected result: error %v, database saved %v", err, database.Exists(dataDir))
 			}
 			entries, _ := os.ReadDir(dataDir)
 			if !testCase.succeeds && len(entries) != 0 {

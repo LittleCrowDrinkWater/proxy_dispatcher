@@ -12,7 +12,7 @@ func (dispatcher *Dispatcher) isReady() bool {
 	return dispatcher.published.Load() != nil
 }
 
-// Connections 返回用户的连接，不包含检测产生的。
+// Connections 返回用户的连接，不包含检测和查询域名产生的。
 func (dispatcher *Dispatcher) Connections(ctx context.Context) ([]status.Connection, error) {
 	connections, err := dispatcher.userConnections(ctx)
 	described := make([]status.Connection, 0, len(connections))
@@ -65,6 +65,9 @@ func (dispatcher *Dispatcher) Rules(ctx context.Context) ([]status.Rule, error) 
 				continue
 			}
 		}
+		if mihomo.IsKnownForeignRule(rule.Type) {
+			converted.Kind, converted.Value = status.KnownForeignSites, ""
+		}
 		if rule.Usage.HitCount > 0 {
 			converted.LastHitAt = rule.Usage.HitAt
 		}
@@ -80,7 +83,7 @@ func (dispatcher *Dispatcher) userConnections(ctx context.Context) ([]mihomo.Con
 	connections, err := dispatcher.controller.Connections(ctx)
 	users := make([]mihomo.Connection, 0, len(connections))
 	for _, connection := range connections {
-		if !connection.IsProbe() {
+		if !connection.IsProbe() && !connection.IsInternal() {
 			users = append(users, connection)
 		}
 	}
@@ -92,6 +95,9 @@ func (dispatcher *Dispatcher) describeRoute(connection mihomo.Connection) status
 	route := status.Route{Service: service, Outlet: outletName, RuleKind: connection.Rule, RuleValue: connection.RulePayload}
 	if set, isPageRule := dispatcher.pageRules.find(connection.RulePayload); isPageRule {
 		route.RuleKind, route.RuleValue = status.PageRules, string(set.Kind)
+	}
+	if mihomo.IsKnownForeignRule(connection.Rule) {
+		route.RuleKind, route.RuleValue = status.KnownForeignSites, ""
 	}
 	return route
 }

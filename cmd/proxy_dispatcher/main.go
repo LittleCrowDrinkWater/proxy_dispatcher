@@ -16,6 +16,7 @@ import (
 
 	"proxy_dispatcher/internal/activity"
 	"proxy_dispatcher/internal/app"
+	"proxy_dispatcher/internal/browserpolicy"
 	"proxy_dispatcher/internal/elevation"
 	"proxy_dispatcher/internal/launcher"
 	"proxy_dispatcher/internal/platform"
@@ -48,6 +49,9 @@ func execute(ctx context.Context, arguments []string) error {
 	}
 	if elevation.IsSubcommand(arguments) {
 		return elevation.RunSubcommand(arguments)
+	}
+	if browserpolicy.IsSubcommand(arguments) {
+		return browserpolicy.RunSubcommand(arguments)
 	}
 	if len(arguments) == 0 {
 		return start(ctx, nil)

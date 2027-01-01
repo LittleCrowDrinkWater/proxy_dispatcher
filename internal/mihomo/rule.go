@@ -1,6 +1,15 @@
 package mihomo
 
-const ruleSetType = "RuleSet"
+const (
+	ruleSetType = "RuleSet"
+	// 只有识别常见国外网站的那一条规则是组合条件，页面上的规则都放在规则文件里
+	combinedType = "AND"
+)
+
+// IsKnownForeignRule 判断这一类规则是不是用来识别常见国外网站的。
+func IsKnownForeignRule(ruleType string) bool {
+	return ruleType == combinedType
+}
 
 // Rule 是 mihomo 正在使用的一条分流规则。
 type Rule struct {

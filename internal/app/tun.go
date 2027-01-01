@@ -241,6 +241,7 @@ func (dispatcher *Dispatcher) renderConfig() ([]byte, error) {
 	if err := os.WriteFile(dispatcher.options.ConfigPath, content, 0o600); err != nil {
 		return nil, fmt.Errorf("write core config: %w", err)
 	}
+	dispatcher.publishedDNSRoute.Store(new(dnsRouteOf(dispatcher.coreInput)))
 	return content, nil
 }
 

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"proxy_dispatcher/internal/outlet"
@@ -141,6 +142,21 @@ func (controller *Controller) Connections(ctx context.Context) ([]Connection, er
 	}
 	err := controller.request(ctx, http.MethodGet, "/connections", nil, &response)
 	return response.Connections, err
+}
+
+// QueryText 让 mihomo 按它的 DNS 设置查询域名的文字记录，多条记录用换行隔开。
+func (controller *Controller) QueryText(ctx context.Context, domain string) (string, error) {
+	var response struct {
+		Answer []struct {
+			Data string `json:"data"`
+		} `json:"Answer"`
+	}
+	err := controller.request(ctx, http.MethodGet, "/dns/query?"+url.Values{"name": {domain}, "type": {"TXT"}}.Encode(), nil, &response)
+	lines := make([]string, 0, len(response.Answer))
+	for _, answer := range response.Answer {
+		lines = append(lines, answer.Data)
+	}
+	return strings.Join(lines, "\n"), err
 }
 
 // CloseConnection 关闭一条连接，它刚好自己结束时不算失败。

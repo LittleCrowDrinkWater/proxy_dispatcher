@@ -22,25 +22,27 @@ var serverSchemes = []string{"udp", "tcp", "tls", "https", "quic"}
 
 // Preferences 是可以在页面上修改的设置，修改之后优先于配置文件。
 type Preferences struct {
-	ListenPort    int      `json:"listen_port"`
-	WebPort       int      `json:"web_port"`
-	TrayIcon      bool     `json:"tray_icon"`
-	ChinaDirect   bool     `json:"china_direct"`
-	InterfaceName string   `json:"interface_name"`
-	DirectDNS     []string `json:"direct_dns"`
-	StrictRoute   bool     `json:"strict_route"`
+	ListenPort         int      `json:"listen_port"`
+	WebPort            int      `json:"web_port"`
+	TrayIcon           bool     `json:"tray_icon"`
+	ChinaDirect        bool     `json:"china_direct"`
+	ForeignDNSViaProxy bool     `json:"foreign_dns_via_proxy"`
+	InterfaceName      string   `json:"interface_name"`
+	DirectDNS          []string `json:"direct_dns"`
+	StrictRoute        bool     `json:"strict_route"`
 }
 
 // Preferences 返回这些设置现在的值，修改返回的内容不影响原来的设置。
 func (settings *Settings) Preferences() Preferences {
 	return Preferences{
-		ListenPort:    settings.ListenPort,
-		WebPort:       settings.WebPort,
-		TrayIcon:      settings.TrayIcon,
-		ChinaDirect:   settings.ChinaDirect,
-		InterfaceName: settings.InterfaceName,
-		DirectDNS:     append([]string{}, settings.DirectDNS...),
-		StrictRoute:   settings.Tun.StrictRoute,
+		ListenPort:         settings.ListenPort,
+		WebPort:            settings.WebPort,
+		TrayIcon:           settings.TrayIcon,
+		ChinaDirect:        settings.ChinaDirect,
+		ForeignDNSViaProxy: settings.ForeignDNSViaProxy,
+		InterfaceName:      settings.InterfaceName,
+		DirectDNS:          append([]string{}, settings.DirectDNS...),
+		StrictRoute:        settings.Tun.StrictRoute,
 	}
 }
 
@@ -68,6 +70,7 @@ func (settings *Settings) WithPreferences(values Preferences) (*Settings, error)
 	changed := *settings
 	changed.ListenPort, changed.WebPort = values.ListenPort, values.WebPort
 	changed.TrayIcon, changed.ChinaDirect = values.TrayIcon, values.ChinaDirect
+	changed.ForeignDNSViaProxy = values.ForeignDNSViaProxy
 	changed.InterfaceName, changed.DirectDNS = values.InterfaceName, slices.Clone(values.DirectDNS)
 	changed.Tun.StrictRoute = values.StrictRoute
 	return &changed, nil

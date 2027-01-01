@@ -22,6 +22,7 @@ import (
 	"proxy_dispatcher/internal/platform"
 	"proxy_dispatcher/internal/probe"
 	"proxy_dispatcher/internal/settings"
+	"proxy_dispatcher/internal/status"
 )
 
 const (
@@ -97,6 +98,7 @@ func newTestDispatcher(test *testing.T, configured *settings.Settings) *Dispatch
 	// 测试不能改动正在使用的系统代理
 	dispatcher.systemProxy = newTestSystemProxy(&memoryAccess{}, dispatcher.settings)
 	dispatcher.autostart = &memoryAutostart{}
+	dispatcher.browserPolicies = &memoryBrowserPolicies{state: status.BrowserProtectionOff}
 	// 测试不能请求授权，也不能受这台电脑上其他程序的 TUN 影响
 	dispatcher.host = &simulatedHost{configured: configured}
 	dispatcher.findAdapter = func() (platform.DefaultAdapter, error) { return platform.DefaultAdapter{Name: "WLAN"}, nil }
@@ -274,7 +276,7 @@ func TestMissingGeoDatabaseDoesNotPreventStartup(test *testing.T) {
 	configured := newIntegrationSettings(test)
 	configured.ChinaDirect = true
 	dispatcher := NewDispatcher(configured, slog.New(slog.NewTextHandler(test.Output(), nil)))
-	dispatcher.geoAddress = "http://127.0.0.1:1/geoip.metadb"
+	dispatcher.ipDatabase.Address = "http://127.0.0.1:1/geoip.metadb"
 	if err := dispatcher.Check(test.Context()); err != nil {
 		test.Fatalf("a failed download must only disable china_direct, got %v", err)
 	}

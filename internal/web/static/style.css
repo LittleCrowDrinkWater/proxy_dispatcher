@@ -221,6 +221,11 @@ dialog fieldset label { display: flex; align-items: baseline; gap: 8px; overflow
 .sites li:last-child { border-bottom: 0; }
 .sites .number { text-align: right; }
 .site_route, .site_name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exposures { display: grid; margin: 6px 0 4px; }
+.exposures li { display: grid; grid-template-columns: 14px 148px minmax(0, 1fr); gap: 2px 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.exposures .mark { margin-top: 4px; }
+.exposures p { overflow-wrap: anywhere; }
+.exposure_title { font-weight: 500; }
 .sites_custom li { grid-template-columns: 14px minmax(92px, max-content) 72px minmax(0, 1fr); }
 .inline_form { display: flex; gap: 8px; margin-top: 10px; }
 .inline_form input { flex: 1; min-width: 0; }
@@ -340,6 +345,8 @@ dialog fieldset label { display: flex; align-items: baseline; gap: 8px; overflow
   .sidebar_foot { flex-direction: row; align-items: center; gap: 14px; margin: 0; padding: 0; border: 0; }
   .rates, .versions, .nav_count { display: none; }
   main { padding: 18px 14px 40px; }
+  .exposures li { grid-template-columns: 14px minmax(0, 1fr); }
+  .exposures li > div { grid-column: 2; }
   .services, .columns { grid-template-columns: minmax(0, 1fr); }
   .scope_frame { overflow-x: auto; }
   .outlets { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }

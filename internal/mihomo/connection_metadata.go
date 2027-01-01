@@ -3,6 +3,8 @@ package mihomo
 import "cmp"
 
 type ConnectionMetadata struct {
+	// Type 说明连接从哪里进来，例如 HTTP、Socks5 和 Tun
+	Type            string `json:"type"`
 	Network         string `json:"network"`
 	Host            string `json:"host"`
 	SniffedHost     string `json:"sniffHost"`

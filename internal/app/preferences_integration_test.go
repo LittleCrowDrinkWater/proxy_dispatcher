@@ -185,7 +185,9 @@ func TestSettingsWaitForOtherChangesOfTheCore(test *testing.T) {
 func TestUnusableSettingsLeaveTheProxyAlone(test *testing.T) {
 	test.Parallel()
 	configured, spare := newPortSettings(test)
-	program := &restartingProgram{adjust: func(_ int32, dispatcher *Dispatcher) { dispatcher.geoAddress = "http://127.0.0.1:1/geoip.metadb" }}
+	program := &restartingProgram{adjust: func(_ int32, dispatcher *Dispatcher) {
+		dispatcher.ipDatabase.Address = "http://127.0.0.1:1/geoip.metadb"
+	}}
 	startProgram(test, configured, program)
 	waitUntil(test, "the program is running", func() bool { return program.isRunning(1) })
 	before := recordedProcessID(configured)

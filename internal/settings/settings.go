@@ -27,19 +27,21 @@ const (
 
 type Settings struct {
 	// ConfigPath 是配置文件的绝对路径，没有配置文件时为空
-	ConfigPath    string            `yaml:"-"`
-	ListenPort    int               `yaml:"listen_port"`
-	WebPort       int               `yaml:"web_port"`
-	TrayIcon      bool              `yaml:"tray_icon"`
-	DataDir       string            `yaml:"data_dir"`
-	InterfaceName string            `yaml:"interface_name"`
-	DirectDNS     []string          `yaml:"direct_dns"`
-	ChinaDirect   bool              `yaml:"china_direct"`
-	ProbeSlots    int               `yaml:"probe_slots"`
-	Tun           TunSettings       `yaml:"tun"`
-	Core          CoreSettings      `yaml:"core"`
-	Sources       []SourceSettings  `yaml:"sources"`
-	Services      []ServiceSettings `yaml:"services"`
+	ConfigPath    string   `yaml:"-"`
+	ListenPort    int      `yaml:"listen_port"`
+	WebPort       int      `yaml:"web_port"`
+	TrayIcon      bool     `yaml:"tray_icon"`
+	DataDir       string   `yaml:"data_dir"`
+	InterfaceName string   `yaml:"interface_name"`
+	DirectDNS     []string `yaml:"direct_dns"`
+	ChinaDirect   bool     `yaml:"china_direct"`
+	// ForeignDNSViaProxy 只在 ChinaDirect 开启时有作用，关闭时本机不需要查询国外域名
+	ForeignDNSViaProxy bool              `yaml:"foreign_dns_via_proxy"`
+	ProbeSlots         int               `yaml:"probe_slots"`
+	Tun                TunSettings       `yaml:"tun"`
+	Core               CoreSettings      `yaml:"core"`
+	Sources            []SourceSettings  `yaml:"sources"`
+	Services           []ServiceSettings `yaml:"services"`
 }
 
 // Load 读取并校验配置文件，其中的相对路径以配置文件所在目录为准。
@@ -84,7 +86,7 @@ func programDirectory() (string, error) {
 }
 
 func parse(content []byte, baseDir string) (*Settings, error) {
-	loaded := Settings{ListenPort: 17900, WebPort: 17901, TrayIcon: true, DataDir: "data", ChinaDirect: true, ProbeSlots: 6, Tun: TunSettings{StrictRoute: true}}
+	loaded := Settings{ListenPort: 17900, WebPort: 17901, TrayIcon: true, DataDir: "data", ChinaDirect: true, ForeignDNSViaProxy: true, ProbeSlots: 6, Tun: TunSettings{StrictRoute: true}}
 	decoder := yaml.NewDecoder(bytes.NewReader(content))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&loaded); err != nil && !errors.Is(err, io.EOF) {

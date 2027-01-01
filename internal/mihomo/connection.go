@@ -23,6 +23,11 @@ func (connection Connection) IsProbe() bool {
 	return strings.HasPrefix(connection.Metadata.InboundName, probeListenerPrefix)
 }
 
+// IsInternal 表示连接是 mihomo 自己发起的，例如经过代理查询域名。
+func (connection Connection) IsInternal() bool {
+	return connection.Metadata.Type == "Inner"
+}
+
 // Route 返回连接所属的服务和实际使用的出口，命中固定直连的规则时服务为空。
 func (connection Connection) Route() (service, outletName string) {
 	if len(connection.Chains) == 0 {

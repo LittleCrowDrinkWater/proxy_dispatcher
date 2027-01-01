@@ -23,6 +23,7 @@ type Backend interface {
 	ServiceSettings() ([]status.ServiceSettings, error)
 	Preferences() (status.Preferences, error)
 	Program() (status.Program, error)
+	BrowserProtection() (status.BrowserProtection, error)
 
 	// SelectOutlet 让服务固定使用一个出口
 	SelectOutlet(ctx context.Context, service, outletName string) error
@@ -57,6 +58,12 @@ type Backend interface {
 	ResetPreferences(ctx context.Context) error
 	// SetAutostart 打开或关闭登录时自动启动
 	SetAutostart(isOn bool) error
+	// SetBrowserProtection 禁止或允许浏览器的网页通话功能绕过代理，每次都会等用户在 Windows 的提示里授权
+	SetBrowserProtection(isOn bool) error
+	// CheckPrivacy 访问公开的检测网站，返回它们能得到的信息
+	CheckPrivacy(ctx context.Context) (status.PrivacyReport, error)
+	// DescribeAddresses 说明每个 IP 在哪里，不访问网络
+	DescribeAddresses(addresses []string) ([]status.AddressRegion, error)
 	// Exit 结束程序，马上返回，不等收尾完成
 	Exit()
 	// SetSystemProxy 让系统代理指向本程序，或者恢复原来的设置

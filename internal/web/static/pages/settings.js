@@ -12,6 +12,7 @@ const onOff = (isOn) => (isOn ? "打开" : "关闭");
 const originals = {
   tray_icon: onOff,
   china_direct: onOff,
+  foreign_dns_via_proxy: onOff,
   strict_route: onOff,
   interface_name: (name) => name || "自动",
   direct_dns: (servers) => servers.join(" ") || "跟随系统",
@@ -71,6 +72,7 @@ export function SettingsPage({ parameter, isRestarting, onRestart }) {
       <section class="card" aria-labelledby="direct_title">
         <h2 id="direct_title">直连</h2>
         <${Setting} name="china_direct" title="国内网站直连" original=${original("china_direct")} note="中国大陆的 IP 不经过代理。第一次打开时会下载约 9 MB 的 IP 数据库。">${checkbox("china_direct")}<//>
+        <${Setting} name="foreign_dns_via_proxy" title="国外域名经过代理查询" original=${original("foreign_dns_via_proxy")} note="国内的 DNS 服务商看不到你访问了哪些国外网站。第一次打开时会下载约 4 MB 的域名名单。公司或学校内部的网站打不开时，在规则页把它设为直连，或者关掉这一项。">${checkbox("foreign_dns_via_proxy")}<//>
         <${Setting} name="interface_name" title="直连使用的网卡" original=${original("interface_name")} note="一般选自动。其他代理客户端的 TUN 开着时，选上网用的那块网卡，才是真正的直连。">
           <select id="interface_name" aria-describedby="interface_name_note" disabled=${isBusy} value=${form.interface_name} onChange=${(event) => change("interface_name", event.currentTarget.value)}>
             <option value="">自动</option>

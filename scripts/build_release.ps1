@@ -33,12 +33,14 @@ try {
 
     $core_version = ((& "$PSScriptRoot\download_core.ps1" -Destination $package) -split ' ')[1]
 
-    # 第一次启动时用户还没有代理，多半下载不到它，所以随包附带
-    $database = 'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb'
-    Save-File $database "$package\data\geoip.metadb"
-    Save-File "$database.sha256sum" "$output\geoip.sha256sum"
-    $expected = ((Get-Content "$output\geoip.sha256sum" -Raw).Trim() -split '\s+')[0]
-    if ((Get-FileHash -Algorithm SHA256 -Path "$package\data\geoip.metadb").Hash -ne $expected) { throw 'The checksum of the IP database does not match' }
+    # 第一次启动时用户还没有代理，多半下载不到它们，所以随包附带
+    foreach ($database in 'geoip.metadb', 'geosite.dat') {
+        $address = "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/$database"
+        Save-File $address "$package\data\$database"
+        Save-File "$address.sha256sum" "$output\$database.sha256sum"
+        $expected = ((Get-Content "$output\$database.sha256sum" -Raw).Trim() -split '\s+')[0]
+        if ((Get-FileHash -Algorithm SHA256 -Path "$package\data\$database").Hash -ne $expected) { throw "The checksum of $database does not match" }
+    }
 
     Copy-Item -Path README.md, LICENSE, config.example.yaml -Destination $package
     Copy-Item -Path scripts\restore_network.cmd, scripts\restore_network.ps1 -Destination "$package\scripts"
@@ -46,7 +48,7 @@ try {
     Save-File "https://raw.githubusercontent.com/MetaCubeX/mihomo/$core_version/LICENSE" "$licenses\mihomo_license.txt"
     $go_root = Invoke-Tool go @('env', 'GOROOT')
     Copy-Item -Path "$go_root\LICENSE" -Destination "$licenses\go_license.txt"
-    foreach ($module in 'golang.org/x/sys', 'go.yaml.in/yaml/v3') {
+    foreach ($module in 'golang.org/x/sys', 'go.yaml.in/yaml/v3', 'github.com/oschwald/maxminddb-golang/v2') {
         $folder = Invoke-Tool go @('list', '-m', '-f', '{{.Dir}}', $module)
         $prefix = $module -replace '[./]', '_'
         Copy-Item -Path "$folder\LICENSE" -Destination "$licenses\${prefix}_license.txt"
@@ -58,9 +60,10 @@ try {
         "mihomo.exe is mihomo $core_version, an independent program under the GNU General Public License v3.0 (mihomo_license.txt)."
         "It is not modified. Its source code: https://github.com/MetaCubeX/mihomo/tree/$core_version"
         ''
-        'data/geoip.metadb comes from https://github.com/MetaCubeX/meta-rules-dat (GPL-3.0).'
+        'data/geoip.metadb and data/geosite.dat come from https://github.com/MetaCubeX/meta-rules-dat (GPL-3.0).'
         ''
-        'proxy_dispatcher.exe is under the MIT License. It contains the Go runtime, golang.org/x/sys, go.yaml.in/yaml/v3, Preact and htm,'
+        'proxy_dispatcher.exe is under the MIT License. It contains the Go runtime, golang.org/x/sys, go.yaml.in/yaml/v3,'
+        'github.com/oschwald/maxminddb-golang, Preact and htm,'
         'whose licenses are in this folder.'
     ) | Set-Content -Encoding ascii -Path "$licenses\README.txt"
 

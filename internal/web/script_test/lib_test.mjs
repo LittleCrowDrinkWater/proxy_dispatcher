@@ -6,6 +6,7 @@ import { bytes } from "../static/lib/format.js";
 import { describeEvent, describeOutlet, describeRule } from "../static/lib/labels.js";
 import { canSetRule, decodeTarget, describeTraffic, encodeTarget, rulesOf, sortRules, suggestRules, targetOptions } from "../static/lib/page_rules.js";
 import { changedFields, explainFailure, formOf, preferenceProblems, readForm } from "../static/lib/preferences.js";
+import { describeDNS, describeExit, describeLocation, describeProtection, describeTimeZone, describeWebRTC } from "../static/lib/privacy.js";
 import { describeAutostart, describeVersion } from "../static/lib/program.js";
 import { countryTitle } from "../static/lib/regions.js";
 import { changeOf, countUses, groupByRegion, nodeUse, renameProblem, serviceProblems, useOf, withNode, withRegion, withWholeSource } from "../static/lib/service_scope.js";
@@ -305,4 +306,56 @@ test("a new name is checked before anything is saved", () => {
   assert.equal(renameProblem("video", "GLOBAL", services), serviceProblems.name_taken);
   assert.equal(renameProblem("video", "电影", services), serviceProblems.name_invalid);
   assert.equal(renameProblem("video", "", services), serviceProblems.name_invalid);
+});
+
+test("only addresses away from the exit count as a leak", () => {
+  const open = (region) => ({ is_private: false, region });
+  const local = { is_private: true, region: "" };
+  const cases = [
+    [[], "JP", "good"],
+    [[open("JP")], "JP", "good"],
+    [[local], "JP", "warning"],
+    [[open("JP"), local], "JP", "warning"],
+    [[open("JP"), open("CN"), local], "JP", "critical"],
+    [[open("")], "JP", "critical"],
+    [[open("")], "", "critical"],
+    [null, "JP", "idle"],
+  ];
+  for (const [addresses, region, tone] of cases) assert.equal(describeWebRTC(addresses, region, false).tone, tone, JSON.stringify(addresses));
+  assert.match(describeWebRTC([open("CN"), open("CN")], "JP", true).text, /（中国）/);
+  assert.notEqual(describeWebRTC([], "JP", true).note, describeWebRTC([], "JP", false).note);
+});
+
+test("time zones are compared by their offset at that moment", () => {
+  const winter = new Date("2027-01-01T12:00:00Z");
+  const summer = new Date("2027-07-01T12:00:00Z");
+  assert.equal(describeTimeZone("Asia/Hong_Kong", "TW", winter).tone, "good");
+  assert.equal(describeTimeZone("Asia/Hong_Kong", "JP", winter).tone, "warning");
+  assert.equal(describeTimeZone("America/New_York", "US", winter).tone, "good");
+  // 加纳没有夏令时，只在冬天和伦敦的时差相同
+  assert.equal(describeTimeZone("Europe/London", "GH", winter).tone, "good");
+  assert.equal(describeTimeZone("Europe/London", "GH", summer).tone, "warning");
+  assert.match(describeTimeZone("UTC", "GB", winter).text, /^UTC\+00:00/);
+  for (const region of ["", "T1", "unknown"]) assert.equal(describeTimeZone("Asia/Tokyo", region, winter).tone, "idle");
+});
+
+test("the exit, dns and location are judged by what websites learn", () => {
+  assert.equal(describeExit({ address: "", region: "", outlet: "" }).tone, "critical");
+  assert.equal(describeExit({ address: "198.51.100.7", region: "CN", outlet: "direct" }).tone, "warning");
+  assert.equal(describeExit({ address: "198.51.100.7", region: "JP", outlet: "airport/a" }).text, "198.51.100.7 · 日本");
+  assert.equal(describeDNS({ dns_route: "node", dns_region: "", region: "JP" }).tone, "good");
+  assert.match(describeDNS({ dns_route: "proxy", dns_region: "JP", region: "JP" }).note, /你在日本/);
+  const direct = describeDNS({ dns_route: "direct", dns_region: "CN", region: "JP" });
+  assert.equal(direct.tone, "warning");
+  assert.match(direct.note, /你在中国/);
+  assert.doesNotMatch(describeDNS({ dns_route: "direct", dns_region: "", region: "JP" }).note, /推断/);
+  assert.equal(describeLocation("unsupported"), null);
+  assert.equal(describeLocation("on").tone, "warning");
+});
+
+test("the browser protection explains what the user has to do", () => {
+  assert.match(describeProtection("off", true).note, /点「是」/);
+  assert.equal(describeProtection("on", false).tone, "good");
+  assert.equal(describeProtection("managed", false).tone, "warning");
+  assert.match(describeProtection("off", false).note, /真实的 IP/);
 });

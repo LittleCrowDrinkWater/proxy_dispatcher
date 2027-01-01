@@ -5,6 +5,9 @@ import "time"
 // PageRules 作为 Kind 时表示页面上添加的一组规则，Value 是它们匹配流量的方式。
 const PageRules = "PageRules"
 
+// KnownForeignSites 作为 Kind 时表示按名单识别的国外网站，没有 Value。
+const KnownForeignSites = "KnownForeignSites"
+
 // Rule 是一条分流规则，按顺序匹配，命中后不再看后面的。
 type Rule struct {
 	Kind  string `json:"kind"`

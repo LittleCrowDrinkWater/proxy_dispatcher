@@ -8,7 +8,6 @@ import (
 	"slices"
 	"time"
 
-	"proxy_dispatcher/internal/mihomo"
 	"proxy_dispatcher/internal/platform"
 	"proxy_dispatcher/internal/settings"
 	"proxy_dispatcher/internal/status"
@@ -16,7 +15,7 @@ import (
 
 const (
 	// 第一次打开国内直连时要下载 IP 数据库，所以比平时长
-	rehearsalTimeout = geoDatabaseTimeout + configCheckTimeout
+	rehearsalTimeout = ipDatabaseTimeout + 2*configCheckTimeout
 	portRetryDelay   = 2 * time.Second
 	// 浏览器收到操作成功的应答之后才能关闭页面服务
 	answerGrace = time.Second
@@ -129,11 +128,11 @@ func (dispatcher *Dispatcher) rehearse(ctx context.Context, next *settings.Setti
 	ctx, cancel := context.WithTimeout(ctx, rehearsalTimeout)
 	defer cancel()
 	candidate := newDispatcher(next, slog.New(slog.DiscardHandler))
-	candidate.geoAddress = dispatcher.geoAddress
+	candidate.ipDatabase, candidate.domainDatabase = dispatcher.ipDatabase, dispatcher.domainDatabase
 	if err := candidate.Check(ctx); err != nil {
 		return fmt.Errorf("the new settings do not work: %w", err)
 	}
-	if next.ChinaDirect && !dispatcher.settings.ChinaDirect && !mihomo.HasGeoDatabase(next.DataDir) {
+	if next.ChinaDirect && !dispatcher.settings.ChinaDirect && !dispatcher.ipDatabase.Exists(next.DataDir) {
 		return settings.ProblemGeoDatabaseMissing
 	}
 	return nil
